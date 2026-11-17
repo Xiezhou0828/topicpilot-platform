@@ -238,13 +238,17 @@ class OwnerHomeCompletion(PostCloseUpdater):
         reconciliation = reconcile_daily_market(
             self.session, TARGET, expected_instrument_ids=self.expected_ids
         )
-        if len(self.expected_ids) != 553 or not reconciliation.downstream_ready:
+        if (
+            not self.expected_ids
+            or reconciliation.expected_count != len(self.expected_ids)
+            or not reconciliation.downstream_ready
+        ):
             raise PostClosePreconditionError("HOME_COMPLETION_DAILY_MARKET_NOT_READY")
         rows = read_daily_market_rows(
             self.session, TARGET, expected_instrument_ids=self.expected_ids
         )
         prices = [r for r in rows if r.get("close") is not None]
-        if len(prices) != 552 or any(
+        if len(prices) != reconciliation.priced_count or any(
             r.get("previous_close") is None
             or r["previous_close"] <= 0
             or r.get("previous_close_date") != context.previous_session
@@ -274,9 +278,13 @@ class OwnerHomeCompletion(PostCloseUpdater):
         ):
             raise PostClosePreconditionError("HOME_COMPLETION_DATE_ALREADY_PUBLISHED")
         report.update(
-            targetCount=553,
-            priceCount=552,
-            legitimateUnavailableCount=1,
+            targetCount=len(self.expected_ids),
+            priceCount=len(prices),
+            legitimateUnavailableCount=sum(
+                item.is_legitimate_unavailable
+                for item in reconciliation.unavailable_instruments
+            ),
+            toleratedMissingCount=reconciliation.tolerated_missing_count,
             formalReadback=readback,
             authorizationId=str(self.authorization_id),
         )

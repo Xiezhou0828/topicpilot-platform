@@ -389,13 +389,13 @@ def test_empty_home_exposes_downstream_reason_codes_and_backend_owned_messages()
 
     statuses = payload["sectionStatuses"]
     assert statuses["marketOverview"]["reasonCode"] == "STALE_FORMAL_PUBLICATION"
-    assert statuses["mainTopics"]["reasonCode"] == "FORMAL_TOPIC_PUBLICATION_NOT_READY"
+    assert statuses["mainTopics"]["reasonCode"] == "MAIN_TOPICS_PUBLICATION_PENDING"
     assert statuses["marketEvents"]["reasonCode"] == "FORMAL_TOPIC_PUBLICATION_NOT_READY"
     assert statuses["heatingTopics"]["reasonCode"] == "CURRENT_FORMAL_TOPIC_STRENGTH_NOT_PUBLISHED"
     assert statuses["coolingTopics"]["reasonCode"] == "CURRENT_FORMAL_TOPIC_STRENGTH_NOT_PUBLISHED"
     assert statuses["opportunities"]["reasonCode"] == "FORMAL_OPPORTUNITY_PROVIDER_NOT_IMPLEMENTED"
-    assert statuses["mainTopics"]["userMessage"] == "今日主線尚未完成正式發布。"
-    assert statuses["marketEvents"]["userMessage"] == "題材動態尚未完成正式發布。"
+    assert statuses["mainTopics"]["userMessage"] == "今日主線資料更新中\uFF0C尚未完成評估。"
+    assert statuses["marketEvents"]["userMessage"] == "題材資料尚未完成正式發布。"
     assert statuses["heatingTopics"]["userMessage"].startswith("快速升溫暫無法評估")
     assert statuses["coolingTopics"]["userMessage"].startswith("快速降溫暫無法評估")
     assert payload["dataQuality"]["notes"]
