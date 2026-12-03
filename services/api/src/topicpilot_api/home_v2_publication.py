@@ -196,6 +196,63 @@ def _rotation_user_message(direction: str, reason_code: str | None) -> str | Non
     return None
 
 
+def _rotation_section_result(
+    direction: str,
+    items: Sequence[Mapping[str, Any]],
+    *,
+    data_date: date,
+    as_of: datetime | None,
+    reason_code: str | None,
+    session_count: int,
+) -> SectionResult:
+    """Publish an empty rotation list when evaluation completed successfully."""
+
+    return _status(
+        "AVAILABLE" if reason_code is None else "UNAVAILABLE",
+        data_date=data_date,
+        as_of=as_of,
+        source=ROTATION_SOURCE,
+        reason_code=reason_code,
+        user_message=_rotation_user_message(direction, reason_code),
+        detail=f"formal Topic Strength sessions available: {session_count}",
+        payload=list(items),
+    )
+
+
+def _main_topics_section_result(
+    topic_rows: Sequence[Mapping[str, Any]],
+    main_topics: Sequence[Mapping[str, Any]],
+    *,
+    data_date: date,
+    as_of: datetime | None,
+) -> SectionResult:
+    """Keep missing formal authority distinct from an evaluated empty mainline."""
+
+    formal_authority_exists = any(
+        row.get("authority_quality_valid") is True for row in topic_rows
+    )
+    no_eligible_main_topics = formal_authority_exists and not main_topics
+    reason_code = (
+        None
+        if main_topics
+        else "NO_ELIGIBLE_MAIN_TOPICS"
+        if no_eligible_main_topics
+        else "MAIN_TOPICS_PUBLICATION_PENDING"
+    )
+    return _status(
+        "AVAILABLE" if main_topics or no_eligible_main_topics else "UNAVAILABLE",
+        data_date=data_date,
+        as_of=as_of,
+        source=MAIN_TOPICS_SOURCE,
+        reason_code=reason_code,
+        detail=(
+            f"formal topic universe rows: {len(topic_rows)}; "
+            f"eligible mainline rows: {len(main_topics)}"
+        ),
+        payload=list(main_topics),
+    )
+
+
 def _signal_change_text(item: Mapping[str, Any], label: str) -> str:
     change = item.get("change")
     if not isinstance(change, (int, float)) or isinstance(change, bool):
@@ -679,11 +736,11 @@ def _formal_topic_state_rows(
         relative_block = _json_value(components, ("relative", "RELATIVE"))
         if absolute is None:
             absolute = _json_metric(
-                absolute_block, ("score", "absolute_score", "absoluteScore")
+                absolute_block, ("score", "strength", "absolute_score", "absoluteScore")
             )
         if relative is None:
             relative = _json_metric(
-                relative_block, ("score", "relative_score", "relativeScore")
+                relative_block, ("score", "strength", "relative_score", "relativeScore")
             )
         absolute_grade = _json_value(components, ("absolute_grade", "absoluteGrade"))
         relative_grade = _json_value(components, ("relative_grade", "relativeGrade"))
@@ -1961,21 +2018,11 @@ def materialize_home_v2(
     topic_rows = _formal_topic_rows(session, trading_date)
     formal_topic_history = _formal_topic_history(session, trading_date)
     main_topics_payload = rank_formal_topics(topic_rows)
-    main_topics_evaluated_empty = bool(topic_rows) and not main_topics_payload
-    main_section = _status(
-        "AVAILABLE" if main_topics_payload or main_topics_evaluated_empty else "UNAVAILABLE",
+    main_section = _main_topics_section_result(
+        topic_rows,
+        main_topics_payload,
         data_date=trading_date,
         as_of=max((row["as_of_at"] for row in topic_rows if row.get("as_of_at")), default=None),
-        source=MAIN_TOPICS_SOURCE,
-        reason_code=(
-            None
-            if main_topics_payload
-            else "NO_ELIGIBLE_MAIN_TOPICS"
-            if main_topics_evaluated_empty
-            else "MAIN_TOPICS_PUBLICATION_PENDING"
-        ),
-        detail=f"formal topic universe rows: {len(topic_rows)}; eligible mainline rows: {len(main_topics_payload)}",
-        payload=main_topics_payload,
     )
     market_overview_payload["trackedTopicCount"] = len(topic_rows)
 
@@ -2009,37 +2056,28 @@ def materialize_home_v2(
         target_date=trading_date,
     )
     rotation_as_of = max((row["as_of_at"] for row in formal_topic_history if row.get("as_of_at")), default=None)
-    heating_section = _status(
-        "AVAILABLE" if heating else "UNAVAILABLE",
-        data_date=trading_date,
-        as_of=rotation_as_of,
-        source=ROTATION_SOURCE,
-        reason_code=None if heating else rotation_reason or "INSUFFICIENT_FORMAL_STRENGTH_HISTORY",
-        user_message=(
-            None
-            if heating
-            else _rotation_user_message(
-                "heating", rotation_reason or "INSUFFICIENT_FORMAL_STRENGTH_HISTORY"
-            )
-        ),
-        detail=f"formal Topic Strength sessions available: {len({row['snapshot_date'] for row in formal_topic_history})}",
-        payload=heating,
+    rotation_session_count = len(
+        {
+            row.get("snapshot_date") or row.get("evaluation_date")
+            for row in formal_topic_history
+            if row.get("snapshot_date") or row.get("evaluation_date")
+        }
     )
-    cooling_section = _status(
-        "AVAILABLE" if cooling else "UNAVAILABLE",
+    heating_section = _rotation_section_result(
+        "heating",
+        heating,
         data_date=trading_date,
         as_of=rotation_as_of,
-        source=ROTATION_SOURCE,
-        reason_code=None if cooling else rotation_reason or "INSUFFICIENT_FORMAL_STRENGTH_HISTORY",
-        user_message=(
-            None
-            if cooling
-            else _rotation_user_message(
-                "cooling", rotation_reason or "INSUFFICIENT_FORMAL_STRENGTH_HISTORY"
-            )
-        ),
-        detail=f"formal Topic Strength sessions available: {len({row['snapshot_date'] for row in formal_topic_history})}",
-        payload=cooling,
+        reason_code=rotation_reason,
+        session_count=rotation_session_count,
+    )
+    cooling_section = _rotation_section_result(
+        "cooling",
+        cooling,
+        data_date=trading_date,
+        as_of=rotation_as_of,
+        reason_code=rotation_reason,
+        session_count=rotation_session_count,
     )
     daily_section = build_daily_focus(
         market_overview=market_overview_payload,

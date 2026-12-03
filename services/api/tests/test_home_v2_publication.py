@@ -7,7 +7,10 @@ from topicpilot_api.home_v2_publication import (
     SectionResult,
     _aggregate_home_institutional_flow,
     _flow_window,
+    _formal_topic_state_rows,
+    _main_topics_section_result,
     _read_home_institutional_flow,
+    _rotation_section_result,
     _turnover_comparison,
     build_daily_focus,
     build_market_distribution,
@@ -23,6 +26,230 @@ from topicpilot_api.market_data.index_contract import (
     fetch_official_market_indexes,
 )
 from topicpilot_api.schemas import HomeResponse
+from topicpilot_api.today_topic_lower_half import build_topic_pulse
+
+
+def test_formal_strength_shape_flows_through_home_topics_pulse_and_rotation():
+    target = date(2026, 9, 30)
+    prior_dates = [
+        date(2026, 9, 23),
+        date(2026, 9, 24),
+        date(2026, 9, 25),
+        date(2026, 9, 28),
+        date(2026, 9, 29),
+    ]
+    evaluated_at = datetime(2026, 9, 30, 8, tzinfo=UTC)
+
+    def formal_row(slug, snapshot_date, absolute_strength, *, grade="A", lifecycle="BASE"):
+        return {
+            "topic_id": f"id-{slug}",
+            "topic_slug": slug,
+            "topic_name": slug.upper(),
+            "snapshot_date": snapshot_date,
+            "stock_count": 8,
+            "eligible_count": 8,
+            "observed_stock_count": 8,
+            "coverage_pct": 100.0,
+            "data_status": "AVAILABLE",
+            "score_status": "DEFERRED",
+            "as_of_at": evaluated_at,
+            "published_at": evaluated_at,
+            "score_publication_status": "PUBLISHED",
+            "score_evaluation_status": "SUCCESS",
+            "formal_grade": grade,
+            "score_components": {
+                "absolute": {"strength": absolute_strength, "grade": grade},
+                "relative": {"strength": absolute_strength - 5, "grade": grade},
+                "formalDailyGrade": grade,
+            },
+            "score_quality_flags": {},
+            "score_policy_id": "test-policy",
+            "score_as_of_at": evaluated_at,
+            "previous_stage": "DECLINING",
+            "candidate_stage": lifecycle,
+            "final_stage": lifecycle,
+            "stage_trading_days": 2,
+            "lifecycle_evaluation_status": "SUCCESS",
+            "lifecycle_data_status": "FORMAL_AVAILABLE",
+            "transition_reason": "TEST_ONLY_FORMAL_FIXTURE",
+            "confirmation_state": {},
+            "state_memory": {},
+            "persistence_evidence": {},
+            "sample_confidence": {},
+            "lifecycle_publication_status": "PUBLISHED",
+            "lifecycle_as_of_at": evaluated_at,
+        }
+
+    previous_strengths = {
+        "warming": [50, 52, 54, 53, 51],
+        "cooling": [60, 62, 58, 61, 59],
+    }
+    all_rows = [
+        formal_row(slug, snapshot_date, strength, grade="B", lifecycle="DECLINING")
+        for slug, strengths in previous_strengths.items()
+        for snapshot_date, strength in zip(prior_dates, strengths, strict=True)
+    ]
+    current_rows_raw = [
+        formal_row("warming", target, 92, grade="S", lifecycle="BASE"),
+        formal_row("cooling", target, 10, grade="D", lifecycle="BASE"),
+    ]
+    all_rows.extend(current_rows_raw)
+
+    class _Rows:
+        def __init__(self, rows):
+            self.rows = rows
+
+        def mappings(self):
+            return self
+
+        def __iter__(self):
+            return iter(self.rows)
+
+    class _Session:
+        def __init__(self, rows):
+            self.rows = rows
+            self.statement = None
+
+        def execute(self, statement, _params):
+            self.statement = str(statement)
+            return _Rows(self.rows)
+
+    current_session = _Session(current_rows_raw)
+    current_rows = _formal_topic_state_rows(
+        current_session, trading_date=target, current_only=True
+    )
+    history_rows = _formal_topic_state_rows(
+        _Session(all_rows), trading_date=target, current_only=False
+    )
+
+    assert "topic_score_formal_results" in current_session.statement
+    assert "topic_lifecycle_formal_results" in current_session.statement
+    assert "forward_observation" not in current_session.statement.lower()
+    assert all(row["score_status"] == "DEFERRED" for row in current_rows)
+    assert all(row["authority_status"] == "VALID" for row in current_rows)
+    assert {row["absolute_score"] for row in current_rows} == {92.0, 10.0}
+
+    main_topics = rank_formal_topics(current_rows)
+    main_section = _main_topics_section_result(
+        current_rows,
+        main_topics,
+        data_date=target,
+        as_of=evaluated_at,
+    )
+    pulse = build_topic_pulse(current_rows, history_rows, target_date=target)
+    warming, cooling, reason = calculate_fast_rotation(
+        history_rows, target_date=target
+    )
+
+    assert {row["slug"] for row in main_topics} == {"warming", "cooling"}
+    assert main_section.status == "AVAILABLE"
+    assert main_section.reason_code is None
+    pulse_by_slug = {row["slug"]: row for row in pulse}
+    assert pulse_by_slug["warming"]["authorityStatus"] == "VALID"
+    assert pulse_by_slug["warming"]["dailyGrade"] == "S"
+    assert pulse_by_slug["warming"]["absoluteScore"] == 92.0
+    assert pulse_by_slug["warming"]["lifecycle"] == "BASE"
+    assert pulse_by_slug["warming"]["fromState"] == {
+        "grade": "B",
+        "lifecycle": "DECLINING",
+    }
+    assert reason is None
+    assert [row["topicSlug"] for row in warming] == ["warming"]
+    assert [row["topicSlug"] for row in cooling] == ["cooling"]
+    assert _rotation_section_result(
+        "heating",
+        warming,
+        data_date=target,
+        as_of=evaluated_at,
+        reason_code=reason,
+        session_count=len(prior_dates) + 1,
+    ).status == "AVAILABLE"
+    empty_direction = _rotation_section_result(
+        "cooling",
+        [],
+        data_date=target,
+        as_of=evaluated_at,
+        reason_code=None,
+        session_count=len(prior_dates) + 1,
+    )
+    assert empty_direction.status == "AVAILABLE"
+    assert empty_direction.reason_code is None
+    assert empty_direction.payload == []
+
+    declining_rows = [{**current_rows[0], "formal_lifecycle": "DECLINING"}]
+    no_eligible_mainline = _main_topics_section_result(
+        declining_rows,
+        rank_formal_topics(declining_rows),
+        data_date=target,
+        as_of=evaluated_at,
+    )
+    assert no_eligible_mainline.status == "AVAILABLE"
+    assert no_eligible_mainline.reason_code == "NO_ELIGIBLE_MAIN_TOPICS"
+
+    short_history = [
+        row
+        for row in history_rows
+        if row["snapshot_date"] != prior_dates[0]
+    ]
+    _, _, short_reason = calculate_fast_rotation(short_history, target_date=target)
+    assert short_reason == "INSUFFICIENT_FORMAL_STRENGTH_HISTORY"
+    insufficient_section = _rotation_section_result(
+        "cooling",
+        [],
+        data_date=target,
+        as_of=evaluated_at,
+        reason_code=short_reason,
+        session_count=5,
+    )
+    assert insufficient_section.status == "UNAVAILABLE"
+    assert insufficient_section.reason_code == "INSUFFICIENT_FORMAL_STRENGTH_HISTORY"
+
+
+def test_formal_home_authority_stays_fail_closed_without_published_results():
+    target = date(2026, 9, 30)
+    raw = {
+        "topic_id": "topic-id",
+        "topic_slug": "fixture-topic",
+        "topic_name": "Fixture Topic",
+        "snapshot_date": target,
+        "stock_count": 8,
+        "eligible_count": 8,
+        "coverage_pct": 100.0,
+        "score_status": "DEFERRED",
+        "score_publication_status": None,
+        "score_evaluation_status": None,
+        "formal_grade": None,
+        "score_components": None,
+        "lifecycle_publication_status": None,
+        "lifecycle_evaluation_status": None,
+        "final_stage": None,
+    }
+
+    class _Result:
+        def mappings(self):
+            return iter([raw])
+
+    class _Session:
+        def execute(self, *_args, **_kwargs):
+            return _Result()
+
+    rows = _formal_topic_state_rows(_Session(), trading_date=target, current_only=True)
+
+    assert rows[0]["authority_status"] == "NOT_EVALUABLE"
+    assert rank_formal_topics(rows) == []
+    main_section = _main_topics_section_result(
+        rows, [], data_date=target, as_of=None
+    )
+    assert main_section.status == "UNAVAILABLE"
+    assert main_section.reason_code == "MAIN_TOPICS_PUBLICATION_PENDING"
+    pulse = build_topic_pulse(rows, [], target_date=target)
+    assert pulse[0]["authorityStatus"] == "NOT_EVALUABLE"
+    assert pulse[0]["dailyGrade"] is None
+    assert pulse[0]["absoluteScore"] is None
+    assert pulse[0]["lifecycle"] is None
+    assert calculate_fast_rotation(rows, target_date=target)[2] == (
+        "CURRENT_FORMAL_TOPIC_STRENGTH_NOT_PUBLISHED"
+    )
 
 
 def test_main_topics_rank_is_formal_and_deterministic():
