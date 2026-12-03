@@ -76,6 +76,8 @@ USER_MESSAGES = {
     "NO_PUBLISHED_MARKET_FACTS": "市場資料尚未完整。",
     "NO_FORMAL_TOPIC_PUBLICATION": "題材資料尚未完成發布。",
     "FORMAL_TOPIC_PUBLICATION_NOT_READY": "題材資料尚未完成正式發布。",
+    "MAIN_TOPICS_PUBLICATION_PENDING": "今日主線資料更新中，尚未完成評估。",
+    "NO_ELIGIBLE_MAIN_TOPICS": "今日主線評估已完成，目前沒有符合主線條件的題材。",
     "STALE_FORMAL_PUBLICATION": "今日正式資料尚未發布，上一交易日資料不會冒充今日結果。",
     "CURRENT_FORMAL_TOPIC_STRENGTH_NOT_PUBLISHED": "今日正式 Topic Strength 尚未發布。",
     "INSUFFICIENT_FORMAL_STRENGTH_HISTORY": "正式 Topic Strength 歷史資料尚不足五個可評估交易日。",
@@ -192,6 +194,63 @@ def _rotation_user_message(direction: str, reason_code: str | None) -> str | Non
             "正式 Topic Strength 歷史資料尚不足五個可評估交易日。"
         )
     return None
+
+
+def _rotation_section_result(
+    direction: str,
+    items: Sequence[Mapping[str, Any]],
+    *,
+    data_date: date,
+    as_of: datetime | None,
+    reason_code: str | None,
+    session_count: int,
+) -> SectionResult:
+    """Publish an empty rotation list when evaluation completed successfully."""
+
+    return _status(
+        "AVAILABLE" if reason_code is None else "UNAVAILABLE",
+        data_date=data_date,
+        as_of=as_of,
+        source=ROTATION_SOURCE,
+        reason_code=reason_code,
+        user_message=_rotation_user_message(direction, reason_code),
+        detail=f"formal Topic Strength sessions available: {session_count}",
+        payload=list(items),
+    )
+
+
+def _main_topics_section_result(
+    topic_rows: Sequence[Mapping[str, Any]],
+    main_topics: Sequence[Mapping[str, Any]],
+    *,
+    data_date: date,
+    as_of: datetime | None,
+) -> SectionResult:
+    """Keep missing formal authority distinct from an evaluated empty mainline."""
+
+    formal_authority_exists = any(
+        row.get("authority_quality_valid") is True for row in topic_rows
+    )
+    no_eligible_main_topics = formal_authority_exists and not main_topics
+    reason_code = (
+        None
+        if main_topics
+        else "NO_ELIGIBLE_MAIN_TOPICS"
+        if no_eligible_main_topics
+        else "MAIN_TOPICS_PUBLICATION_PENDING"
+    )
+    return _status(
+        "AVAILABLE" if main_topics or no_eligible_main_topics else "UNAVAILABLE",
+        data_date=data_date,
+        as_of=as_of,
+        source=MAIN_TOPICS_SOURCE,
+        reason_code=reason_code,
+        detail=(
+            f"formal topic universe rows: {len(topic_rows)}; "
+            f"eligible mainline rows: {len(main_topics)}"
+        ),
+        payload=list(main_topics),
+    )
 
 
 def _signal_change_text(item: Mapping[str, Any], label: str) -> str:
@@ -677,11 +736,11 @@ def _formal_topic_state_rows(
         relative_block = _json_value(components, ("relative", "RELATIVE"))
         if absolute is None:
             absolute = _json_metric(
-                absolute_block, ("score", "absolute_score", "absoluteScore")
+                absolute_block, ("score", "strength", "absolute_score", "absoluteScore")
             )
         if relative is None:
             relative = _json_metric(
-                relative_block, ("score", "relative_score", "relativeScore")
+                relative_block, ("score", "strength", "relative_score", "relativeScore")
             )
         absolute_grade = _json_value(components, ("absolute_grade", "absoluteGrade"))
         relative_grade = _json_value(components, ("relative_grade", "relativeGrade"))
@@ -1647,12 +1706,12 @@ def materialize_home_v2(
             breadth_payload.append(
                 {
                     "market": market,
-                    "eligible": int(fact["eligible"] or 0) if available else 0,
-                    "observed": int(fact["observed"] or 0) if available else 0,
+                    "eligible": int(fact["eligible"]) if available and fact.get("eligible") is not None else None,
+                    "observed": int(fact["observed"]) if available and fact.get("observed") is not None else None,
                     "advance": int(fact["advancers"]) if available and fact.get("advancers") is not None else None,
                     "decline": int(fact["decliners"]) if available and fact.get("decliners") is not None else None,
                     "flat": int(fact["unchanged"]) if available and fact.get("unchanged") is not None else None,
-                    "unavailable": int(fact["unavailable"] or 0) if available else 0,
+                    "unavailable": int(fact["unavailable"]) if available and fact.get("unavailable") is not None else None,
                     "coverage": {
                         "denominator": "official whole-market stock aggregate",
                         "universeLabel": "TWSE／TPEx 官方全市場股票彙總的正式廣度觀測",
@@ -1743,20 +1802,34 @@ def materialize_home_v2(
         "source": "topicpilot.canonical_daily_market_read_model",
     }
 
-    total_eligible = sum(item["eligible"] for item in breadth_payload)
-    total_observed = sum(item["observed"] for item in breadth_payload)
-    total_unavailable = sum(item["unavailable"] for item in breadth_payload)
-    market_coverage_incomplete = bool(
-        market_coverage["pipelineFailureCount"] or market_coverage["unknownCount"]
+    total_eligible = sum(int(item.get("eligible") or 0) for item in breadth_payload)
+    total_observed = sum(int(item.get("observed") or 0) for item in breadth_payload)
+    total_unavailable = sum(int(item.get("unavailable") or 0) for item in breadth_payload)
+    stock_quote_coverage_incomplete = bool(
+        market_coverage["pipelineFailureCount"]
+        or market_coverage["unknownCount"]
+        or read_model_covered < read_model_eligible
     )
-    whole_market_breadth_complete = (
-        not market_coverage_incomplete
+    official_breadth_complete = bool(
+        aggregate_inputs
         and all(
             aggregate_by_market.get(market, {}).get("status") == "AVAILABLE"
+            and all(
+                aggregate_by_market.get(market, {}).get(field) is not None
+                for field in (
+                    "eligible",
+                    "observed",
+                    "advancers",
+                    "decliners",
+                    "unchanged",
+                    "unavailable",
+                )
+            )
             for market in ("TPE", "TWO")
         )
-        if aggregate_inputs
-        else not market_coverage_incomplete
+    )
+    whole_market_breadth_complete = official_breadth_complete or (
+        not aggregate_inputs and not stock_quote_coverage_incomplete
     )
     advance = (
         sum(int(item.get("advance") or 0) for item in breadth_payload)
@@ -1803,7 +1876,7 @@ def materialize_home_v2(
             else "UNAVAILABLE"
         ),
         "totalStocks": total_eligible if whole_market_breadth_complete else None,
-        "observed": total_observed,
+        "observed": total_observed if whole_market_breadth_complete else None,
         "breadthEligible": breadth_eligible,
         "advance": advance,
         "decline": decline,
@@ -1887,24 +1960,19 @@ def materialize_home_v2(
     )
     available_indices = [item for item in indices if item.get("status") == "AVAILABLE" and item.get("value") is not None]
     available_turnover = [item for item in turnover if item.get("status") == "AVAILABLE" and item.get("value") is not None]
+    market_facts_available = bool(available_indices or available_turnover or total_observed)
     if aggregate_inputs:
-        both_market_aggregates_available = all(
-            aggregate_by_market.get(market, {}).get("status") == "AVAILABLE"
-            for market in ("TPE", "TWO")
-        )
-        market_facts_available = bool(available_indices or available_turnover or total_observed)
         market_data_status = (
             "AVAILABLE"
-            if both_market_aggregates_available and not market_coverage_incomplete
+            if official_breadth_complete and not stock_quote_coverage_incomplete
             else "PARTIAL"
             if market_facts_available
             else "UNAVAILABLE"
         )
     else:
-        market_facts_available = bool(available_indices or available_turnover or total_observed)
         market_data_status = (
             "AVAILABLE"
-            if total_observed and not market_coverage_incomplete
+            if total_observed and not stock_quote_coverage_incomplete
             else "PARTIAL"
             if market_facts_available
             else "UNAVAILABLE"
@@ -1923,7 +1991,7 @@ def materialize_home_v2(
         "dataDate": trading_date,
         "updatedAt": breadth_as_of,
         "dataStatus": market_data_status,
-        "trackedStockCount": sum(int(item.get("eligible") or 0) for item in breadth_payload) if aggregate_inputs else total_eligible,
+        "trackedStockCount": (sum(int(item.get("eligible") or 0) for item in breadth_payload) if official_breadth_complete else None) if aggregate_inputs else total_eligible if not stock_quote_coverage_incomplete else None,
         "trackedTopicCount": 0,
         "latestSnapshotTime": breadth_as_of,
         "marketHealth": market_health,
@@ -1950,15 +2018,11 @@ def materialize_home_v2(
     topic_rows = _formal_topic_rows(session, trading_date)
     formal_topic_history = _formal_topic_history(session, trading_date)
     main_topics_payload = rank_formal_topics(topic_rows)
-    main_section = _status(
-        "AVAILABLE" if main_topics_payload else "UNAVAILABLE",
+    main_section = _main_topics_section_result(
+        topic_rows,
+        main_topics_payload,
         data_date=trading_date,
         as_of=max((row["as_of_at"] for row in topic_rows if row.get("as_of_at")), default=None),
-        source=MAIN_TOPICS_SOURCE,
-        reason_code=None if main_topics_payload else "FORMAL_TOPIC_PUBLICATION_NOT_READY",
-        user_message=None if main_topics_payload else "今日主線尚未完成正式發布。",
-        detail=f"formal topic universe rows: {len(topic_rows)}; eligible mainline rows: {len(main_topics_payload)}",
-        payload=main_topics_payload,
     )
     market_overview_payload["trackedTopicCount"] = len(topic_rows)
 
@@ -1992,37 +2056,28 @@ def materialize_home_v2(
         target_date=trading_date,
     )
     rotation_as_of = max((row["as_of_at"] for row in formal_topic_history if row.get("as_of_at")), default=None)
-    heating_section = _status(
-        "AVAILABLE" if heating else "UNAVAILABLE",
-        data_date=trading_date,
-        as_of=rotation_as_of,
-        source=ROTATION_SOURCE,
-        reason_code=None if heating else rotation_reason or "INSUFFICIENT_FORMAL_STRENGTH_HISTORY",
-        user_message=(
-            None
-            if heating
-            else _rotation_user_message(
-                "heating", rotation_reason or "INSUFFICIENT_FORMAL_STRENGTH_HISTORY"
-            )
-        ),
-        detail=f"formal Topic Strength sessions available: {len({row['snapshot_date'] for row in formal_topic_history})}",
-        payload=heating,
+    rotation_session_count = len(
+        {
+            row.get("snapshot_date") or row.get("evaluation_date")
+            for row in formal_topic_history
+            if row.get("snapshot_date") or row.get("evaluation_date")
+        }
     )
-    cooling_section = _status(
-        "AVAILABLE" if cooling else "UNAVAILABLE",
+    heating_section = _rotation_section_result(
+        "heating",
+        heating,
         data_date=trading_date,
         as_of=rotation_as_of,
-        source=ROTATION_SOURCE,
-        reason_code=None if cooling else rotation_reason or "INSUFFICIENT_FORMAL_STRENGTH_HISTORY",
-        user_message=(
-            None
-            if cooling
-            else _rotation_user_message(
-                "cooling", rotation_reason or "INSUFFICIENT_FORMAL_STRENGTH_HISTORY"
-            )
-        ),
-        detail=f"formal Topic Strength sessions available: {len({row['snapshot_date'] for row in formal_topic_history})}",
-        payload=cooling,
+        reason_code=rotation_reason,
+        session_count=rotation_session_count,
+    )
+    cooling_section = _rotation_section_result(
+        "cooling",
+        cooling,
+        data_date=trading_date,
+        as_of=rotation_as_of,
+        reason_code=rotation_reason,
+        session_count=rotation_session_count,
     )
     daily_section = build_daily_focus(
         market_overview=market_overview_payload,
@@ -2394,12 +2449,12 @@ def empty_home_v2(
             reason_code = stale_reason
             user_message = USER_MESSAGES[stale_reason]
         elif key in {"mainTopics", "marketEvents"}:
-            reason_code = "FORMAL_TOPIC_PUBLICATION_NOT_READY"
-            user_message = (
-                "今日主線尚未完成正式發布。"
+            reason_code = (
+                "MAIN_TOPICS_PUBLICATION_PENDING"
                 if key == "mainTopics"
-                else "題材動態尚未完成正式發布。"
+                else "FORMAL_TOPIC_PUBLICATION_NOT_READY"
             )
+            user_message = USER_MESSAGES[reason_code]
         elif key == "dailyFocus":
             reason_code = "DAILY_FOCUS_EVIDENCE_INCOMPLETE"
             user_message = USER_MESSAGES[reason_code]

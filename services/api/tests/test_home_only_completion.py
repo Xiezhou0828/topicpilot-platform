@@ -509,7 +509,7 @@ def test_real_preflight_checks_exact_context_comparator_and_formal_readback(monk
     from topicpilot_api.live import home_completion as module
 
     run, cps = completed_execution()
-    ids = tuple(uuid4() for _ in range(553))
+    ids = tuple(uuid4() for _ in range(4))
     prior = date(2026, 10, 1)
     rows = [
         dict(
@@ -559,7 +559,13 @@ def test_real_preflight_checks_exact_context_comparator_and_formal_readback(monk
     monkeypatch.setattr(
         module,
         "reconcile_daily_market",
-        lambda *_a, **_kw: SimpleNamespace(downstream_ready=invalid != "coverage"),
+        lambda *_a, **_kw: SimpleNamespace(
+            expected_count=len(ids),
+            priced_count=len(rows) - 1,
+            unavailable_instruments=(),
+            tolerated_missing_count=1,
+            downstream_ready=invalid != "coverage",
+        ),
     )
     monkeypatch.setattr(module, "read_daily_market_rows", lambda *_a, **_kw: rows)
     monkeypatch.setattr(completion, "_formal_publication_readback", lambda *_a, **_kw: report)
@@ -584,8 +590,8 @@ def test_real_preflight_checks_exact_context_comparator_and_formal_readback(monk
             completion.preflight()
     else:
         result = completion.preflight()
-        assert result["status"] == "PASS" and result["targetCount"] == 553
-        assert result["priceCount"] == 552 and len(completion.expected_ids) == 553
+        assert result["status"] == "PASS" and result["targetCount"] == 4
+        assert result["priceCount"] == 3 and len(completion.expected_ids) == 4
 
 
 @pytest.mark.parametrize("in_scope_status", ["SUSPENDED", "UNKNOWN", "MISSING_MARKET_DATA"])

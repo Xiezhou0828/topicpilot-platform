@@ -697,6 +697,25 @@ export function toTodayMainlinesResource(
     };
   }
 
+  if (
+    data.length === 0
+    && state === "FORMAL"
+    && resource.metadata.sectionStatuses.mainTopics?.reasonCode === "NO_ELIGIBLE_MAIN_TOPICS"
+  ) {
+    return {
+      state: "EMPTY",
+      data: [],
+      ...shared,
+      reason: sectionUserMessage(resource, "mainTopics", "今日主線評估已完成，目前沒有符合主線條件的題材。"),
+      dailyFocus,
+      marketEvents,
+      marketOverview,
+      opportunities,
+      heating,
+      cooling,
+    };
+  }
+
   if (data.length === 0) {
     return {
       state: "UNAVAILABLE",

@@ -198,7 +198,7 @@ class CaptureSession:
         raise AssertionError("SQL_FORBIDDEN_IN_THIS_TEST")
 
 
-def capture_home(monkeypatch, *, fact=None):
+def capture_home(monkeypatch, *, fact=None, topic_rows=None):
     observations = [
         {
             "instrument_id": "synthetic-price",
@@ -210,15 +210,16 @@ def capture_home(monkeypatch, *, fact=None):
         },
         {
             "instrument_id": "synthetic-unavailable",
-            "symbol": "2601",
+            "symbol": "TEST_MISSING",
             "market": "TPE",
-            "status_code": "SUSPENDED",
+            "status_code": "UNKNOWN",
             "close": None,
             "previous_close": None,
         },
     ]
     monkeypatch.setattr(home, "_breadth", lambda *_: ([], NOW, observations))
-    for name in ("_formal_topic_rows", "_formal_topic_history", "_read_formal_topic_signal_rows"):
+    monkeypatch.setattr(home, "_formal_topic_rows", lambda *_: topic_rows or [])
+    for name in ("_formal_topic_history", "_read_formal_topic_signal_rows"):
         monkeypatch.setattr(home, name, lambda *_: [])
     monkeypatch.setattr(home, "_signal_history_with_authority", lambda *_a, **_kw: [])
     monkeypatch.setattr(home, "_read_home_institutional_flow", lambda *_: None)
@@ -257,6 +258,7 @@ def capture_home(monkeypatch, *, fact=None):
 def test_distribution_population_never_borrows_official_whole_market_breadth(monkeypatch):
     _, publication = capture_home(monkeypatch)
     overview = publication.payload["marketOverview"]
+    assert overview["dataStatus"] == "PARTIAL"
     assert overview["marketHealth"]["totalStocks"] == 2000
     distribution = overview["distribution"]
     assert distribution["coverage"]["eligibleUniverse"] == 2
@@ -264,6 +266,38 @@ def test_distribution_population_never_borrows_official_whole_market_breadth(mon
     assert distribution["coverage"]["coveragePct"] == 50
     assert distribution["coverage"]["excludedCount"] == 1
     assert publication.trading_date == DAY
+    assert publication.payload["publication"]["state"] == "PUBLISHED"
+    HomeResponse.model_validate(publication.payload)
+
+
+def test_formal_topic_evaluation_with_no_eligible_mainline_is_published_as_empty(monkeypatch):
+    topic_rows = [
+        {
+            "topic_slug": "declining-topic",
+            "topic_name": "Declining topic",
+            "snapshot_date": DAY,
+            "formal_member_count": 4,
+            "formal_daily_grade": "B",
+            "absolute_score": 42,
+            "relative_score": 39,
+            "formal_lifecycle": "DECLINING",
+            "authority_status": "VALID",
+            "authority_quality_valid": True,
+            "coverage_pct": 100,
+            "as_of_at": NOW,
+        }
+    ]
+
+    _, publication = capture_home(monkeypatch, topic_rows=topic_rows)
+    statuses = publication.payload["sectionStatuses"]
+
+    assert publication.payload["publication"]["state"] == "PUBLISHED"
+    assert publication.payload["mainTopics"] == []
+    assert statuses["mainTopics"]["status"] == "AVAILABLE"
+    assert statuses["mainTopics"]["reasonCode"] == "NO_ELIGIBLE_MAIN_TOPICS"
+    assert statuses["mainTopics"]["userMessage"] == (
+        "今日主線評估已完成\uFF0C目前沒有符合主線條件的題材。"
+    )
     HomeResponse.model_validate(publication.payload)
 
 
