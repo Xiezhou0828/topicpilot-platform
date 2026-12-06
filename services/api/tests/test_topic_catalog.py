@@ -1,6 +1,8 @@
 from __future__ import annotations
 
+import json
 from datetime import date, datetime
+from time import perf_counter
 
 from fastapi.testclient import TestClient
 from sqlalchemy.exc import SQLAlchemyError
@@ -14,7 +16,11 @@ from topicpilot_api.topic_catalog import (
     read_formal_snapshot_history,
     read_topic_minimum_page,
 )
-from topicpilot_api.topic_catalog_schemas import TopicMinimumReadPage, TopicSnapshotHistoryReadPage
+from topicpilot_api.topic_catalog_schemas import (
+    TopicMinimumReadPage,
+    TopicMinimumSummaryReadPage,
+    TopicSnapshotHistoryReadPage,
+)
 
 
 class _Result:
@@ -35,21 +41,21 @@ class _Session:
         self.executed.append(sql)
         if "FROM topicpilot.topics t" in sql:
             rows = [
-                    {
-                        "topic_id": "parent-id",
-                        "slug": "energy",
-                        "name": "Energy",
-                        "status": "ACTIVE",
-                        "dictionary_version": "topics.v1",
-                    },
-                    {
-                        "topic_id": "leaf-id",
-                        "slug": "solar",
-                        "name": "Solar",
-                        "status": "ACTIVE",
-                        "dictionary_version": "topics.v1",
-                    },
-                ]
+                {
+                    "topic_id": "parent-id",
+                    "slug": "energy",
+                    "name": "Energy",
+                    "status": "ACTIVE",
+                    "dictionary_version": "topics.v1",
+                },
+                {
+                    "topic_id": "leaf-id",
+                    "slug": "solar",
+                    "name": "Solar",
+                    "status": "ACTIVE",
+                    "dictionary_version": "topics.v1",
+                },
+            ]
             if params and params.get("slug") == "solar":
                 rows = rows[1:]
             return _Result(rows)
@@ -68,6 +74,16 @@ class _Session:
                         "valid_from": date(2026, 8, 7),
                         "valid_to": None,
                         "display_order": 1,
+                    }
+                ]
+            )
+        if "COUNT(*) AS member_count" in sql:
+            return _Result(
+                [
+                    {
+                        "topic_id": "leaf-id",
+                        "member_count": 1,
+                        "relation_version": "relations.v1",
                     }
                 ]
             )
@@ -171,6 +187,137 @@ def test_formal_snapshot_is_consumed_only_after_pit_finality_and_lineage_checks(
     TopicMinimumReadPage.model_validate(page)
 
 
+def test_summary_catalog_uses_member_counts_and_compact_formal_snapshot():
+    session = _Session(snapshot_rows=[_snapshot_row()])
+    page = read_topic_minimum_page(session, as_of=date(2026, 8, 31), limit=10, view="summary")
+    TopicMinimumSummaryReadPage.model_validate(page)
+
+    parent, leaf = page["items"]
+    assert len(session.executed) == 4
+    assert parent["memberCount"] is None
+    assert leaf["memberCount"] == 1
+    assert "members" not in leaf
+    assert leaf["currentFormalSnapshot"]["availability"]["state"] == "AVAILABLE"
+    snapshot = leaf["currentFormalSnapshot"]["snapshot"]
+    assert snapshot["scoreStatus"] == "DEFERRED"
+    assert snapshot["topicScore"] is None
+    assert "source" not in snapshot
+    assert "publication" not in snapshot
+
+
+def test_summary_catalog_keeps_snapshot_authority_fail_closed():
+    page = read_topic_minimum_page(_Session(), as_of=date(2026, 8, 31), limit=10, view="summary")
+    TopicMinimumSummaryReadPage.model_validate(page)
+
+    leaf = page["items"][1]
+    assert leaf["memberCount"] == 1
+    assert leaf["currentFormalSnapshot"]["availability"]["state"] == "UNAVAILABLE"
+    assert (
+        leaf["currentFormalSnapshot"]["availability"]["reasonCode"]
+        == "FORMAL_SNAPSHOT_AUTHORITY_UNAVAILABLE"
+    )
+
+
+def test_summary_catalog_payload_is_over_80_percent_smaller_for_large_page_fixture():
+    as_of = date(2026, 12, 3)
+    topics = [
+        {
+            "topic_id": f"topic-{index}",
+            "slug": f"topic-{index}",
+            "name": f"Synthetic Topic {index}",
+            "status": "ACTIVE",
+            "dictionary_version": "topics.v1",
+        }
+        for index in range(132)
+    ]
+    members = [
+        {
+            "topic_id": topic["topic_id"],
+            "instrument_id": f"instrument-{index}-{member_index}",
+            "instrument_code": f"{index:04d}{member_index:02d}",
+            "instrument_name": f"Synthetic Instrument {index}-{member_index}",
+            "market_code": "TPE",
+            "relation_type": "RELATED",
+            "relation_version": "relations.v1",
+            "valid_from": date(2026, 8, 7),
+            "valid_to": None,
+        }
+        for index, topic in enumerate(topics)
+        for member_index in range(18)
+    ]
+    snapshots = []
+    for topic in topics:
+        row = _snapshot_row(topic["topic_id"])
+        row.update(
+            {
+                "topic_slug": topic["slug"],
+                "topic_name": topic["name"],
+                "snapshot_date": as_of,
+            }
+        )
+        snapshots.append(row)
+
+    class _LargeSession:
+        def __init__(self):
+            self.executed = []
+
+        def execute(self, statement, params=None):
+            sql = statement.text
+            self.executed.append(sql)
+            if "FROM topicpilot.topics t" in sql:
+                return _Result(topics)
+            if "FROM topicpilot.topic_hierarchy h" in sql:
+                return _Result([])
+            if "COUNT(*) AS member_count" in sql:
+                return _Result(
+                    [
+                        {
+                            "topic_id": topic["topic_id"],
+                            "member_count": 18,
+                            "relation_version": "relations.v1",
+                        }
+                        for topic in topics
+                    ]
+                )
+            if "FROM topicpilot.instrument_topic_relations r" in sql:
+                return _Result(members)
+            if "FROM topicpilot.topic_snapshots s" in sql:
+                return _Result(snapshots)
+            raise AssertionError(f"unexpected query: {sql}")
+
+    def encoded_size(payload):
+        return len(
+            json.dumps(
+                payload,
+                ensure_ascii=False,
+                separators=(",", ":"),
+                default=lambda value: (
+                    value.isoformat() if isinstance(value, (date, datetime)) else str(value)
+                ),
+            ).encode("utf-8")
+        )
+
+    full_session = _LargeSession()
+    summary_session = _LargeSession()
+    started = perf_counter()
+    full = read_topic_minimum_page(full_session, as_of=as_of, limit=500)
+    full_ms = (perf_counter() - started) * 1000
+    started = perf_counter()
+    summary = read_topic_minimum_page(summary_session, as_of=as_of, limit=500, view="summary")
+    summary_ms = (perf_counter() - started) * 1000
+    full_bytes = encoded_size(full)
+    summary_bytes = encoded_size(summary)
+    reduction = 1 - summary_bytes / full_bytes
+
+    assert len(full_session.executed) == len(summary_session.executed) == 4
+    assert reduction >= 0.8
+    print(
+        f"catalog fixture: full={full_bytes}B/{full_ms:.2f}ms, "
+        f"summary={summary_bytes}B/{summary_ms:.2f}ms, reduction={reduction:.1%}, "
+        f"SQL calls={len(summary_session.executed)}"
+    )
+
+
 def test_bounded_history_returns_only_formal_published_leaf_rows():
     session = _Session(snapshot_rows=[_snapshot_row()])
     result = read_formal_snapshot_history(
@@ -213,7 +360,8 @@ def test_history_window_is_bounded():
 
 
 def test_openapi_documents_minimum_topic_contract():
-    paths = create_app().openapi()["paths"]
+    schema = create_app().openapi()
+    paths = schema["paths"]
     assert {
         "/api/v2/topic-catalog",
         "/api/v2/topic-catalog/{slug}",
@@ -225,6 +373,37 @@ def test_openapi_documents_minimum_topic_contract():
         "/TopicCurrentSnapshotRead"
     )
     assert "post" not in paths["/api/v2/topic-catalog"]
+    catalog_get = paths["/api/v2/topic-catalog"]["get"]
+    assert any(
+        parameter["name"] == "view"
+        and parameter["schema"]["default"] == "full"
+        and parameter["schema"]["enum"] == ["full", "summary"]
+        for parameter in catalog_get["parameters"]
+    )
+    assert "TopicMinimumReadPage" in schema["components"]["schemas"]
+    assert "TopicMinimumSummaryReadPage" in schema["components"]["schemas"]
+    catalog_response_schema = catalog_get["responses"]["200"]["content"]["application/json"][
+        "schema"
+    ]
+    catalog_response_refs = {
+        item["$ref"].rsplit("/", 1)[-1] for item in catalog_response_schema["anyOf"]
+    }
+    assert catalog_response_refs == {
+        "TopicMinimumReadPage",
+        "TopicMinimumSummaryReadPage",
+    }
+    topic_list = paths["/api/v2/topics"]["get"]
+    assert any(
+        parameter["name"] == "view" and parameter["schema"]["default"] == "full"
+        for parameter in topic_list["parameters"]
+    )
+    assert "TopicReadModelPage" in schema["components"]["schemas"]
+    assert "TopicReadModelSummaryPage" in schema["components"]["schemas"]
+    topic_response_schema = topic_list["responses"]["200"]["content"]["application/json"]["schema"]
+    topic_response_refs = {
+        item["$ref"].rsplit("/", 1)[-1] for item in topic_response_schema["anyOf"]
+    }
+    assert topic_response_refs == {"TopicReadModelPage", "TopicReadModelSummaryPage"}
 
 
 def test_minimum_api_routes_serialize_identity_and_parent_fail_closed_boundary():

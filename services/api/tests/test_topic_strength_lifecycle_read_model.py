@@ -9,6 +9,7 @@ from topicpilot_api.topic_engine.forward_observation_activation import POLICY_HA
 from topicpilot_api.topic_strength_lifecycle_read_model import (
     OBSERVATION_START_PENDING,
     build_topic_strength_lifecycle_read,
+    build_topic_strength_lifecycle_reads,
 )
 
 IMPLEMENTATION_SHA = "b" * 40
@@ -63,6 +64,26 @@ def test_read_model_waits_before_first_observation(tmp_path):
     assert result["forwardObservation"]["observationStartDate"] == OBSERVATION_START_PENDING
     assert result["forwardObservation"]["sessionCount"] == 0
     assert result["forwardObservation"]["checkpointStatus"]["OBSERVATION_20D"] == "NOT_STARTED"
+
+
+def test_batch_read_model_scans_artifact_directory_once(tmp_path, monkeypatch):
+    _write_artifacts(tmp_path, 1)
+    import topicpilot_api.topic_strength_lifecycle_read_model as read_model
+
+    original = read_model._read_valid_artifacts
+    calls = 0
+
+    def counted(path):
+        nonlocal calls
+        calls += 1
+        return original(path)
+
+    monkeypatch.setattr(read_model, "_read_valid_artifacts", counted)
+    results = build_topic_strength_lifecycle_reads(["topic-a", "topic-missing"], tmp_path)
+
+    assert calls == 1
+    assert results["topic-a"]["ownerSeededV0"]["status"] == "AVAILABLE"
+    assert results["topic-missing"]["ownerSeededV0"]["status"] == "WAITING_FOR_CANONICAL_ACTIVATION"
 
 
 @pytest.mark.parametrize(
@@ -123,9 +144,7 @@ def test_policy_hash_is_consistent_across_code_policy_manifest_and_read_model(tm
         )
         / "forward-observation-manifest.json"
     )
-    manifest = json.loads(
-        manifest_path.read_text(encoding="utf-8")
-    )
+    manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
     assert policy["policyHash"] == POLICY_HASH
     assert manifest["policy_hash"] == POLICY_HASH
     read_model = build_topic_strength_lifecycle_read("topic-a", tmp_path)

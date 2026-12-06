@@ -16,10 +16,14 @@ from sqlalchemy import text
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
 
-from topicpilot_api.lifecycle_formal_publication import read_formal_lifecycle
+from topicpilot_api.lifecycle_formal_publication import (
+    read_formal_lifecycle,
+    read_formal_lifecycles,
+)
 from topicpilot_api.problems import NotFoundProblem
 from topicpilot_api.topic_strength_lifecycle_read_model import (
     build_topic_strength_lifecycle_read,
+    build_topic_strength_lifecycle_reads,
 )
 
 TAIPEI = ZoneInfo("Asia/Taipei")
@@ -889,10 +893,57 @@ def _topic_read_item(
     }
 
 
-def _strength_read(session: Session, topic_row: Any, observation_dir: str | None) -> dict[str, Any]:
+def _topic_summary_item(
+    topic_row: Any,
+    lifecycle: dict[str, Any],
+    strength_lifecycle: dict[str, Any],
+) -> dict[str, Any]:
+    direction = topic_row["topic_direction"]
+    stock_count = topic_row["stock_count"]
+    owner = strength_lifecycle.get("ownerSeededV0") or {}
+    absolute = owner.get("absolute") or {}
+    relative = owner.get("relative") or {}
+    return {
+        "topicId": str(topic_row["topic_id"]),
+        "slug": topic_row["slug"],
+        "name": topic_row["name"],
+        "groupName": topic_row["parent_name"],
+        "topicType": "TOPIC",
+        "enabled": topic_row["status"] not in {"DISABLED", "RETIRED"},
+        "dataDate": topic_row["snapshot_date"],
+        "score": _float(topic_row["topic_score"]),
+        "grade": topic_row["market_grade"],
+        "direction": direction,
+        "strengthState": direction,
+        "readableState": _topic_state_label(direction),
+        "coveragePct": _float(topic_row["coverage_pct"]),
+        "constituentCount": int(stock_count if stock_count is not None else 0),
+        "ownerSeededV0": {
+            "status": owner.get("status", "UNAVAILABLE"),
+            "diagnosticOnly": owner.get("diagnosticOnly", True),
+            "asOfDate": owner.get("asOfDate"),
+            "absolute": {"grade": absolute.get("grade")},
+            "relative": {"grade": relative.get("grade")},
+        },
+        "lifecycle": {
+            "currentStage": lifecycle.get("currentStage"),
+            "currentStageTradingDays": lifecycle.get("currentStageTradingDays"),
+            "dataStatus": lifecycle.get("dataStatus", "NOT_AVAILABLE"),
+        },
+    }
+
+
+def _strength_read(
+    session: Session,
+    topic_row: Any,
+    observation_dir: str | None,
+    diagnostic_read: dict[str, Any] | None = None,
+) -> dict[str, Any]:
     """Expose persisted formal Strength while retaining the diagnostic lane."""
 
-    result = build_topic_strength_lifecycle_read(topic_row["slug"], observation_dir)
+    result = diagnostic_read or build_topic_strength_lifecycle_read(
+        topic_row["slug"], observation_dir
+    )
     components = topic_row.get("formal_strength_components")
     if not isinstance(components, dict):
         return result
@@ -908,9 +959,7 @@ def _strength_read(session: Session, topic_row: Any, observation_dir: str | None
                 else "UNAVAILABLE"
             ),
             "asOfDate": (
-                snapshot_date.isoformat()
-                if isinstance(snapshot_date, date)
-                else snapshot_date
+                snapshot_date.isoformat() if isinstance(snapshot_date, date) else snapshot_date
             ),
             "formalDailyGrade": components.get("formalDailyGrade") or absolute.get("grade"),
             "absolute": {
@@ -973,6 +1022,18 @@ def _read_lifecycle(session: Session, topic_id: Any) -> dict[str, Any]:
     if formal is None:
         return _lifecycle_unavailable()
     return formal
+
+
+def _read_lifecycles(
+    session: Session, topic_ids: list[Any], *, include_history: bool
+) -> dict[Any, dict[str, Any] | None]:
+    try:
+        return read_formal_lifecycles(session, topic_ids, include_history=include_history)
+    except SQLAlchemyError:
+        # During additive migration rollout, Lifecycle remains unavailable.
+        # An absent formal table is not permission to expose SHADOW rows.
+        session.rollback()
+        return {topic_id: _lifecycle_unavailable() for topic_id in topic_ids}
 
 
 def _topic_constituents(session: Session, slug: str, as_of_date: date) -> list[dict[str, Any]]:
@@ -1069,21 +1130,49 @@ def read_topics(
     limit: int = 200,
     offset: int = 0,
     observation_dir: str | None = None,
+    view: str = "full",
 ) -> dict[str, Any]:
     as_of_date = _date_now()
     rows = session.execute(TOPIC_ROWS_SQL, {"as_of_date": as_of_date, "slug": slug}).mappings()
-    items = [
-        _topic_read_item(
-            row,
-            [],
-            _read_lifecycle(session, row["topic_id"]),
-            _strength_read(session, row, observation_dir),
-        )
-        for row in rows
-    ]
-    total = len(items)
+    all_rows = list(rows)
+    total = len(all_rows)
+    page_rows = all_rows[offset : offset + limit]
+    topic_ids = [row["topic_id"] for row in page_rows]
+    lifecycle_by_topic = _read_lifecycles(session, topic_ids, include_history=view != "summary")
+    strength_by_slug = build_topic_strength_lifecycle_reads(
+        [row["slug"] for row in page_rows], observation_dir
+    )
+    if view == "summary":
+        items = [
+            _topic_summary_item(
+                row,
+                lifecycle_by_topic.get(row["topic_id"]) or _lifecycle_unavailable(),
+                _strength_read(
+                    session,
+                    row,
+                    observation_dir,
+                    strength_by_slug.get(row["slug"]),
+                ),
+            )
+            for row in page_rows
+        ]
+    else:
+        items = [
+            _topic_read_item(
+                row,
+                [],
+                lifecycle_by_topic.get(row["topic_id"]) or _lifecycle_unavailable(),
+                _strength_read(
+                    session,
+                    row,
+                    observation_dir,
+                    strength_by_slug.get(row["slug"]),
+                ),
+            )
+            for row in page_rows
+        ]
     return {
-        "items": items[offset : offset + limit],
+        "items": items,
         "total": total,
         "limit": limit,
         "offset": offset,

@@ -3317,6 +3317,11 @@ export interface components {
             availability: components["schemas"]["TopicAvailabilityRead"];
             snapshot?: components["schemas"]["TopicFormalSnapshotRead"] | null;
         };
+        /** TopicCurrentSnapshotSummaryRead */
+        TopicCurrentSnapshotSummaryRead: {
+            availability: components["schemas"]["TopicAvailabilityRead"];
+            snapshot?: components["schemas"]["TopicFormalSnapshotSummaryRead"] | null;
+        };
         /** TopicFormalSnapshotRead */
         TopicFormalSnapshotRead: {
             /** Asofat */
@@ -3355,6 +3360,40 @@ export interface components {
             /** Topicslug */
             topicSlug: string;
         };
+        /** TopicFormalSnapshotSummaryRead */
+        TopicFormalSnapshotSummaryRead: {
+            /** Averagechange */
+            averageChange?: number | null;
+            /** Calculationversion */
+            calculationVersion: string;
+            /** Coveragepct */
+            coveragePct?: number | null;
+            /** Datastatus */
+            dataStatus: string;
+            /** Marketgrade */
+            marketGrade?: string | null;
+            /** Observedstockcount */
+            observedStockCount: number;
+            /** Scorestatus */
+            scoreStatus: string;
+            /**
+             * Snapshotdate
+             * Format: date
+             */
+            snapshotDate: string;
+            /** Stockcount */
+            stockCount: number;
+            /** Topicdirection */
+            topicDirection?: string | null;
+            /** Topicid */
+            topicId: string;
+            /** Topicname */
+            topicName: string;
+            /** Topicscore */
+            topicScore?: number | null;
+            /** Topicslug */
+            topicSlug: string;
+        };
         /** TopicForwardObservationRead */
         TopicForwardObservationRead: {
             /** Checkpointstatus */
@@ -3377,6 +3416,11 @@ export interface components {
             status: string;
             /** Unavailablereason */
             unavailableReason?: string | null;
+        };
+        /** TopicGradeSummary */
+        TopicGradeSummary: {
+            /** Grade */
+            grade?: string | null;
         };
         /** TopicHierarchyNodeRead */
         TopicHierarchyNodeRead: {
@@ -3585,6 +3629,18 @@ export interface components {
             /** Tradingdays */
             tradingDays: number | null;
         };
+        /** TopicLifecycleSummary */
+        TopicLifecycleSummary: {
+            /** Currentstage */
+            currentStage: string | null;
+            /** Currentstagetradingdays */
+            currentStageTradingDays: number | null;
+            /**
+             * Datastatus
+             * @enum {string}
+             */
+            dataStatus: "AVAILABLE" | "FORMAL_AVAILABLE" | "SHADOW_AVAILABLE" | "INSUFFICIENT_DATA" | "PENDING" | "PREVIEW" | "NOT_AVAILABLE" | "WAITING_FOR_FORMAL_LINEAGE" | "FAIL_CLOSED";
+        };
         /** TopicMemberRead */
         TopicMemberRead: {
             /** Code */
@@ -3653,6 +3709,43 @@ export interface components {
             /** Total */
             total: number;
         };
+        /** TopicMinimumSummaryRead */
+        TopicMinimumSummaryRead: {
+            currentFormalSnapshot: components["schemas"]["TopicCurrentSnapshotSummaryRead"];
+            /** Enabled */
+            enabled: boolean;
+            hierarchy: components["schemas"]["TopicHierarchyRead"];
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "PARENT" | "LEAF";
+            /** Membercount */
+            memberCount: number | null;
+            membersAvailability: components["schemas"]["TopicAvailabilityRead"];
+            /** Name */
+            name: string;
+            /** Slug */
+            slug: string;
+            /** Topicid */
+            topicId: string;
+        };
+        /** TopicMinimumSummaryReadPage */
+        TopicMinimumSummaryReadPage: {
+            /**
+             * Asof
+             * Format: date
+             */
+            asOf: string;
+            /** Items */
+            items: components["schemas"]["TopicMinimumSummaryRead"][];
+            /** Limit */
+            limit: number;
+            /** Offset */
+            offset: number;
+            /** Total */
+            total: number;
+        };
         /** TopicOwnerSeededV0Read */
         TopicOwnerSeededV0Read: {
             /** Absolute */
@@ -3691,6 +3784,17 @@ export interface components {
             relative?: {
                 [key: string]: unknown;
             };
+            /** Status */
+            status: string;
+        };
+        /** TopicOwnerSeededV0Summary */
+        TopicOwnerSeededV0Summary: {
+            absolute: components["schemas"]["TopicGradeSummary"];
+            /** Asofdate */
+            asOfDate?: string | null;
+            /** Diagnosticonly */
+            diagnosticOnly: boolean;
+            relative: components["schemas"]["TopicGradeSummary"];
             /** Status */
             status: string;
         };
@@ -3748,6 +3852,54 @@ export interface components {
         TopicReadModelPage: {
             /** Items */
             items: components["schemas"]["TopicReadModel"][];
+            /** Limit */
+            limit: number;
+            /** Offset */
+            offset: number;
+            /** Query */
+            query: {
+                [key: string]: unknown;
+            };
+            /** Total */
+            total: number;
+        };
+        /** TopicReadModelSummary */
+        TopicReadModelSummary: {
+            /** Constituentcount */
+            constituentCount: number;
+            /** Coveragepct */
+            coveragePct: number | null;
+            /** Datadate */
+            dataDate: string | null;
+            /** Direction */
+            direction: string | null;
+            /** Enabled */
+            enabled: boolean;
+            /** Grade */
+            grade: string | null;
+            /** Groupname */
+            groupName: string | null;
+            lifecycle: components["schemas"]["TopicLifecycleSummary"];
+            /** Name */
+            name: string;
+            ownerSeededV0: components["schemas"]["TopicOwnerSeededV0Summary"];
+            /** Readablestate */
+            readableState: string;
+            /** Score */
+            score: number | null;
+            /** Slug */
+            slug: string;
+            /** Strengthstate */
+            strengthState: string | null;
+            /** Topicid */
+            topicId: string;
+            /** Topictype */
+            topicType: string;
+        };
+        /** TopicReadModelSummaryPage */
+        TopicReadModelSummaryPage: {
+            /** Items */
+            items: components["schemas"]["TopicReadModelSummary"][];
             /** Limit */
             limit: number;
             /** Offset */
@@ -5526,6 +5678,8 @@ export interface operations {
                 asOf?: string | null;
                 limit?: number;
                 offset?: number;
+                /** @description Use summary to omit members and snapshot provenance */
+                view?: "full" | "summary";
             };
             header?: never;
             path?: never;
@@ -5539,7 +5693,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["TopicMinimumReadPage"];
+                    "application/json": components["schemas"]["TopicMinimumReadPage"] | components["schemas"]["TopicMinimumSummaryReadPage"];
                 };
             };
             /** @description Validation Error */
@@ -5697,6 +5851,8 @@ export interface operations {
             query?: {
                 limit?: number;
                 offset?: number;
+                /** @description Use summary to omit lifecycle history and diagnostics */
+                view?: "full" | "summary";
             };
             header?: never;
             path?: never;
@@ -5710,7 +5866,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["TopicReadModelPage"];
+                    "application/json": components["schemas"]["TopicReadModelPage"] | components["schemas"]["TopicReadModelSummaryPage"];
                 };
             };
             /** @description Validation Error */
