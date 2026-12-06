@@ -5,6 +5,7 @@ from typing import Annotated
 
 from fastapi import Depends, FastAPI, Query, Request
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.middleware.gzip import GZipMiddleware
 from sqlalchemy import text
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
@@ -16,6 +17,7 @@ from topicpilot_api.config import Settings, get_settings
 from topicpilot_api.constants import STRATEGY_HORIZONS, STRATEGY_KEYS
 from topicpilot_api.database import get_db
 from topicpilot_api.home_read_model import build_home_read_model
+from topicpilot_api.http_read_cache import ETagReadCacheMiddleware
 from topicpilot_api.live_api import router as live_router
 from topicpilot_api.opportunity_shadow_api import router as opportunity_shadow_router
 from topicpilot_api.problems import ApiProblem, NotFoundProblem, install_problem_handlers
@@ -86,6 +88,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         allow_methods=["GET"],
         allow_headers=["Accept", "Content-Type"],
     )
+    application.add_middleware(GZipMiddleware, minimum_size=1000)
+    application.add_middleware(ETagReadCacheMiddleware, ttl_seconds=60)
     install_problem_handlers(application)
     application.include_router(admin_router)
     application.include_router(topic_intelligence_router)

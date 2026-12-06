@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from datetime import date
-from typing import Annotated
+from typing import Annotated, Literal
 
 from fastapi import APIRouter, Depends, Query
 from sqlalchemy.orm import Session
@@ -22,6 +22,7 @@ from topicpilot_api.topic_catalog_schemas import (
     TopicCurrentSnapshotRead,
     TopicMinimumRead,
     TopicMinimumReadPage,
+    TopicMinimumSummaryReadPage,
     TopicSnapshotHistoryReadPage,
 )
 
@@ -39,15 +40,22 @@ def _unavailable(exc: TopicCatalogUnavailable) -> ApiProblem:
     )
 
 
-@router.get("", response_model=TopicMinimumReadPage, summary="Read the minimum Topic catalog")
+@router.get(
+    "",
+    response_model=TopicMinimumReadPage | TopicMinimumSummaryReadPage,
+    summary="Read the minimum Topic catalog",
+)
 def topic_catalog(
     session: DbSession,
     as_of: AsOfDate = None,
     limit: int = Query(default=200, ge=1, le=500),
     offset: int = Query(default=0, ge=0),
+    view: Literal["full", "summary"] = Query(
+        default="full", description="Use summary to omit members and snapshot provenance"
+    ),
 ) -> dict:
     try:
-        return read_topic_minimum_page(session, as_of=as_of, limit=limit, offset=offset)
+        return read_topic_minimum_page(session, as_of=as_of, limit=limit, offset=offset, view=view)
     except TopicCatalogUnavailable as exc:
         raise _unavailable(exc) from exc
 
@@ -67,9 +75,7 @@ def topic_catalog_detail(slug: str, session: DbSession, as_of: AsOfDate = None) 
     response_model=TopicCurrentSnapshotRead,
     summary="Read the current formal leaf Topic Snapshot",
 )
-def current_topic_snapshot(
-    slug: str, session: DbSession, as_of: AsOfDate = None
-) -> dict:
+def current_topic_snapshot(slug: str, session: DbSession, as_of: AsOfDate = None) -> dict:
     try:
         return read_current_formal_snapshot(session, slug, as_of=as_of)
     except TopicCatalogUnavailable as exc:

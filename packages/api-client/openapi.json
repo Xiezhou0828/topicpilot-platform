@@ -8369,6 +8369,28 @@
         "title": "TopicCurrentSnapshotRead",
         "type": "object"
       },
+      "TopicCurrentSnapshotSummaryRead": {
+        "properties": {
+          "availability": {
+            "$ref": "#/components/schemas/TopicAvailabilityRead"
+          },
+          "snapshot": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/TopicFormalSnapshotSummaryRead"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "availability"
+        ],
+        "title": "TopicCurrentSnapshotSummaryRead",
+        "type": "object"
+      },
       "TopicFormalSnapshotRead": {
         "properties": {
           "asOfAt": {
@@ -8498,6 +8520,115 @@
         "title": "TopicFormalSnapshotRead",
         "type": "object"
       },
+      "TopicFormalSnapshotSummaryRead": {
+        "properties": {
+          "averageChange": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Averagechange"
+          },
+          "calculationVersion": {
+            "title": "Calculationversion",
+            "type": "string"
+          },
+          "coveragePct": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Coveragepct"
+          },
+          "dataStatus": {
+            "title": "Datastatus",
+            "type": "string"
+          },
+          "marketGrade": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Marketgrade"
+          },
+          "observedStockCount": {
+            "title": "Observedstockcount",
+            "type": "integer"
+          },
+          "scoreStatus": {
+            "title": "Scorestatus",
+            "type": "string"
+          },
+          "snapshotDate": {
+            "format": "date",
+            "title": "Snapshotdate",
+            "type": "string"
+          },
+          "stockCount": {
+            "title": "Stockcount",
+            "type": "integer"
+          },
+          "topicDirection": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Topicdirection"
+          },
+          "topicId": {
+            "title": "Topicid",
+            "type": "string"
+          },
+          "topicName": {
+            "title": "Topicname",
+            "type": "string"
+          },
+          "topicScore": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Topicscore"
+          },
+          "topicSlug": {
+            "title": "Topicslug",
+            "type": "string"
+          }
+        },
+        "required": [
+          "snapshotDate",
+          "topicId",
+          "topicSlug",
+          "topicName",
+          "stockCount",
+          "observedStockCount",
+          "dataStatus",
+          "scoreStatus",
+          "calculationVersion"
+        ],
+        "title": "TopicFormalSnapshotSummaryRead",
+        "type": "object"
+      },
       "TopicForwardObservationRead": {
         "properties": {
           "checkpointStatus": {
@@ -8573,6 +8704,23 @@
           "diagnosticOnly"
         ],
         "title": "TopicForwardObservationRead",
+        "type": "object"
+      },
+      "TopicGradeSummary": {
+        "properties": {
+          "grade": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Grade"
+          }
+        },
+        "title": "TopicGradeSummary",
         "type": "object"
       },
       "TopicHierarchyNodeRead": {
@@ -9330,6 +9478,54 @@
         "title": "TopicLifecycleSegmentRead",
         "type": "object"
       },
+      "TopicLifecycleSummary": {
+        "properties": {
+          "currentStage": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Currentstage"
+          },
+          "currentStageTradingDays": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Currentstagetradingdays"
+          },
+          "dataStatus": {
+            "enum": [
+              "AVAILABLE",
+              "FORMAL_AVAILABLE",
+              "SHADOW_AVAILABLE",
+              "INSUFFICIENT_DATA",
+              "PENDING",
+              "PREVIEW",
+              "NOT_AVAILABLE",
+              "WAITING_FOR_FORMAL_LINEAGE",
+              "FAIL_CLOSED"
+            ],
+            "title": "Datastatus",
+            "type": "string"
+          }
+        },
+        "required": [
+          "currentStage",
+          "currentStageTradingDays",
+          "dataStatus"
+        ],
+        "title": "TopicLifecycleSummary",
+        "type": "object"
+      },
       "TopicMemberRead": {
         "properties": {
           "code": {
@@ -9505,6 +9701,104 @@
         "title": "TopicMinimumReadPage",
         "type": "object"
       },
+      "TopicMinimumSummaryRead": {
+        "properties": {
+          "currentFormalSnapshot": {
+            "$ref": "#/components/schemas/TopicCurrentSnapshotSummaryRead"
+          },
+          "enabled": {
+            "title": "Enabled",
+            "type": "boolean"
+          },
+          "hierarchy": {
+            "$ref": "#/components/schemas/TopicHierarchyRead"
+          },
+          "kind": {
+            "enum": [
+              "PARENT",
+              "LEAF"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "memberCount": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Membercount"
+          },
+          "membersAvailability": {
+            "$ref": "#/components/schemas/TopicAvailabilityRead"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "slug": {
+            "title": "Slug",
+            "type": "string"
+          },
+          "topicId": {
+            "title": "Topicid",
+            "type": "string"
+          }
+        },
+        "required": [
+          "topicId",
+          "slug",
+          "name",
+          "enabled",
+          "kind",
+          "hierarchy",
+          "memberCount",
+          "membersAvailability",
+          "currentFormalSnapshot"
+        ],
+        "title": "TopicMinimumSummaryRead",
+        "type": "object"
+      },
+      "TopicMinimumSummaryReadPage": {
+        "properties": {
+          "asOf": {
+            "format": "date",
+            "title": "Asof",
+            "type": "string"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/TopicMinimumSummaryRead"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "limit": {
+            "title": "Limit",
+            "type": "integer"
+          },
+          "offset": {
+            "title": "Offset",
+            "type": "integer"
+          },
+          "total": {
+            "title": "Total",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "items",
+          "total",
+          "limit",
+          "offset",
+          "asOf"
+        ],
+        "title": "TopicMinimumSummaryReadPage",
+        "type": "object"
+      },
       "TopicOwnerSeededV0Read": {
         "properties": {
           "absolute": {
@@ -9604,6 +9898,43 @@
           "diagnosticOnly"
         ],
         "title": "TopicOwnerSeededV0Read",
+        "type": "object"
+      },
+      "TopicOwnerSeededV0Summary": {
+        "properties": {
+          "absolute": {
+            "$ref": "#/components/schemas/TopicGradeSummary"
+          },
+          "asOfDate": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Asofdate"
+          },
+          "diagnosticOnly": {
+            "title": "Diagnosticonly",
+            "type": "boolean"
+          },
+          "relative": {
+            "$ref": "#/components/schemas/TopicGradeSummary"
+          },
+          "status": {
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "status",
+          "absolute",
+          "relative",
+          "diagnosticOnly"
+        ],
+        "title": "TopicOwnerSeededV0Summary",
         "type": "object"
       },
       "TopicReadModel": {
@@ -9810,6 +10141,179 @@
           "query"
         ],
         "title": "TopicReadModelPage",
+        "type": "object"
+      },
+      "TopicReadModelSummary": {
+        "properties": {
+          "constituentCount": {
+            "title": "Constituentcount",
+            "type": "integer"
+          },
+          "coveragePct": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Coveragepct"
+          },
+          "dataDate": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Datadate"
+          },
+          "direction": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Direction"
+          },
+          "enabled": {
+            "title": "Enabled",
+            "type": "boolean"
+          },
+          "grade": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Grade"
+          },
+          "groupName": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Groupname"
+          },
+          "lifecycle": {
+            "$ref": "#/components/schemas/TopicLifecycleSummary"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "ownerSeededV0": {
+            "$ref": "#/components/schemas/TopicOwnerSeededV0Summary"
+          },
+          "readableState": {
+            "title": "Readablestate",
+            "type": "string"
+          },
+          "score": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Score"
+          },
+          "slug": {
+            "title": "Slug",
+            "type": "string"
+          },
+          "strengthState": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Strengthstate"
+          },
+          "topicId": {
+            "title": "Topicid",
+            "type": "string"
+          },
+          "topicType": {
+            "title": "Topictype",
+            "type": "string"
+          }
+        },
+        "required": [
+          "topicId",
+          "slug",
+          "name",
+          "groupName",
+          "topicType",
+          "enabled",
+          "dataDate",
+          "score",
+          "grade",
+          "direction",
+          "strengthState",
+          "readableState",
+          "coveragePct",
+          "constituentCount",
+          "ownerSeededV0",
+          "lifecycle"
+        ],
+        "title": "TopicReadModelSummary",
+        "type": "object"
+      },
+      "TopicReadModelSummaryPage": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/TopicReadModelSummary"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "limit": {
+            "title": "Limit",
+            "type": "integer"
+          },
+          "offset": {
+            "title": "Offset",
+            "type": "integer"
+          },
+          "query": {
+            "additionalProperties": true,
+            "title": "Query",
+            "type": "object"
+          },
+          "total": {
+            "title": "Total",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "items",
+          "total",
+          "limit",
+          "offset",
+          "query"
+        ],
+        "title": "TopicReadModelSummaryPage",
         "type": "object"
       },
       "TopicReference": {
@@ -14087,6 +14591,22 @@
               "title": "Offset",
               "type": "integer"
             }
+          },
+          {
+            "description": "Use summary to omit members and snapshot provenance",
+            "in": "query",
+            "name": "view",
+            "required": false,
+            "schema": {
+              "default": "full",
+              "description": "Use summary to omit members and snapshot provenance",
+              "enum": [
+                "full",
+                "summary"
+              ],
+              "title": "View",
+              "type": "string"
+            }
           }
         ],
         "responses": {
@@ -14094,7 +14614,15 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/TopicMinimumReadPage"
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/TopicMinimumReadPage"
+                    },
+                    {
+                      "$ref": "#/components/schemas/TopicMinimumSummaryReadPage"
+                    }
+                  ],
+                  "title": "Response Topic Catalog Api V2 Topic Catalog Get"
                 }
               }
             },
@@ -14478,6 +15006,22 @@
               "title": "Offset",
               "type": "integer"
             }
+          },
+          {
+            "description": "Use summary to omit lifecycle history and diagnostics",
+            "in": "query",
+            "name": "view",
+            "required": false,
+            "schema": {
+              "default": "full",
+              "description": "Use summary to omit lifecycle history and diagnostics",
+              "enum": [
+                "full",
+                "summary"
+              ],
+              "title": "View",
+              "type": "string"
+            }
           }
         ],
         "responses": {
@@ -14485,7 +15029,15 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/TopicReadModelPage"
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/TopicReadModelPage"
+                    },
+                    {
+                      "$ref": "#/components/schemas/TopicReadModelSummaryPage"
+                    }
+                  ],
+                  "title": "Response Topics Api V2 Topics Get"
                 }
               }
             },

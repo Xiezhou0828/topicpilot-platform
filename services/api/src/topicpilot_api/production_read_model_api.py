@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from datetime import date
-from typing import Annotated
+from typing import Annotated, Literal
 
 from fastapi import APIRouter, Depends, Query, Request
 from sqlalchemy.orm import Session
@@ -19,6 +19,7 @@ from topicpilot_api.schemas import (
     StockTechnicalPublicationRead,
     TopicReadModel,
     TopicReadModelPage,
+    TopicReadModelSummaryPage,
 )
 from topicpilot_api.technical_publication import build_technical_publication
 
@@ -145,19 +146,25 @@ def stock(symbol: str, session: DbSession) -> dict:
 
 
 @router.get(
-    "/topics", response_model=TopicReadModelPage, summary="Read the formal topic read model"
+    "/topics",
+    response_model=TopicReadModelPage | TopicReadModelSummaryPage,
+    summary="Read the formal topic read model",
 )
 def topics(
     session: DbSession,
     request: Request,
     limit: int = Query(default=200, ge=1, le=500),
     offset: int = Query(default=0, ge=0),
+    view: Literal["full", "summary"] = Query(
+        default="full", description="Use summary to omit lifecycle history and diagnostics"
+    ),
 ) -> dict:
     return read_topics(
         session,
         limit=limit,
         offset=offset,
         observation_dir=request.app.state.settings.forward_observation_dir,
+        view=view,
     )
 
 

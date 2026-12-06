@@ -117,6 +117,16 @@ def _latest_for_topic(artifacts: list[dict[str, Any]], topic_id: str) -> dict[st
     return max(candidates, key=lambda item: item["as_of_date"]) if candidates else None
 
 
+def _latest_by_topic(artifacts: list[dict[str, Any]]) -> dict[str, dict[str, Any]]:
+    latest: dict[str, dict[str, Any]] = {}
+    for artifact in artifacts:
+        topic_id = artifact["topic_id"]
+        current = latest.get(topic_id)
+        if current is None or artifact["as_of_date"] > current["as_of_date"]:
+            latest[topic_id] = artifact
+    return latest
+
+
 def _progress(artifacts: list[dict[str, Any]]) -> dict[str, Any]:
     if not artifacts:
         return _empty_progress()
@@ -170,13 +180,14 @@ def _strength_view(artifact: dict[str, Any]) -> dict[str, Any]:
     }
 
 
-def build_topic_strength_lifecycle_read(
+def _build_topic_strength_lifecycle_read(
     topic_id: str,
-    observation_dir: str | Path | None = None,
+    artifacts: list[dict[str, Any]],
+    error: str | None,
+    *,
+    latest_by_topic: dict[str, dict[str, Any]] | None = None,
+    progress: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
-    """Build a fail-closed additive read model from authorized artifacts."""
-
-    artifacts, error = _read_valid_artifacts(observation_dir)
     if error:
         return {
             "ownerSeededV0": {
@@ -207,8 +218,12 @@ def build_topic_strength_lifecycle_read(
                 "unavailableReason": error,
             },
         }
-    progress = _progress(artifacts)
-    latest = _latest_for_topic(artifacts, topic_id)
+    progress = progress or _progress(artifacts)
+    latest = (
+        latest_by_topic.get(topic_id)
+        if latest_by_topic is not None
+        else _latest_for_topic(artifacts, topic_id)
+    )
     if latest is None:
         strength = {
             "status": OBSERVATION_STATUS_WAITING,
@@ -237,8 +252,41 @@ def build_topic_strength_lifecycle_read(
     return {"ownerSeededV0": strength, "forwardObservation": progress}
 
 
+def build_topic_strength_lifecycle_reads(
+    topic_ids: list[str],
+    observation_dir: str | Path | None = None,
+) -> dict[str, dict[str, Any]]:
+    """Build many diagnostic views with one artifact-directory scan."""
+
+    if not topic_ids:
+        return {}
+    artifacts, error = _read_valid_artifacts(observation_dir)
+    latest_by_topic = _latest_by_topic(artifacts) if not error else None
+    progress = _progress(artifacts) if not error else None
+    return {
+        topic_id: _build_topic_strength_lifecycle_read(
+            topic_id,
+            artifacts,
+            error,
+            latest_by_topic=latest_by_topic,
+            progress=progress,
+        )
+        for topic_id in topic_ids
+    }
+
+
+def build_topic_strength_lifecycle_read(
+    topic_id: str,
+    observation_dir: str | Path | None = None,
+) -> dict[str, Any]:
+    """Build a fail-closed additive read model from authorized artifacts."""
+
+    return build_topic_strength_lifecycle_reads([topic_id], observation_dir)[topic_id]
+
+
 __all__ = [
     "OBSERVATION_START_PENDING",
     "ForwardObservationReadError",
     "build_topic_strength_lifecycle_read",
+    "build_topic_strength_lifecycle_reads",
 ]

@@ -19,7 +19,7 @@ from typing import Any
 from uuid import UUID
 
 from sqlalchemy import select
-from sqlalchemy.orm import Session, aliased
+from sqlalchemy.orm import Session, aliased, load_only
 
 from topicpilot_api.formal_lifecycle_evaluator import evaluate_formal_structural_lifecycle
 from topicpilot_api.formal_strength_publication import (
@@ -880,47 +880,45 @@ class FormalLifecyclePublisher:
         self.session.add(TopicLifecycleFormalResult(**values))
 
 
-def read_formal_lifecycle(session: Session, topic_id: UUID) -> dict[str, Any] | None:
-    """Read the active formal result; raise if the additive table is absent."""
-
-    successor = aliased(TopicLifecycleFormalResult)
-    rows = list(
-        session.scalars(
-            select(TopicLifecycleFormalResult)
-            .where(
-                TopicLifecycleFormalResult.topic_id == topic_id,
-                TopicLifecycleFormalResult.contract_version == LIFECYCLE_CONTRACT_VERSION,
-                TopicLifecycleFormalResult.publication_status
-                != FORMAL_PUBLICATION_STATUS_SUPERSEDED,
-                ~select(successor.id)
-                .where(successor.supersedes_decision_id == TopicLifecycleFormalResult.id)
-                .exists(),
-            )
-            .order_by(TopicLifecycleFormalResult.evaluation_date)
-        )
-    )
+def _serialize_formal_lifecycle(
+    rows: list[TopicLifecycleFormalResult], *, include_history: bool
+) -> dict[str, Any] | None:
     if not rows:
         return None
     current = rows[-1]
     segments: list[dict[str, Any]] = []
-    for row in rows:
-        if row.final_stage is None:
-            continue
-        if not segments or segments[-1]["stage"] != row.final_stage:
-            if segments:
-                segments[-1]["exitedAt"] = row.evaluation_date
-                segments[-1]["current"] = False
-            segments.append(
-                {
-                    "stage": row.final_stage,
-                    "enteredAt": row.stage_entered_at,
-                    "exitedAt": None,
-                    "tradingDays": row.stage_trading_days,
-                    "current": True,
-                }
-            )
-        else:
-            segments[-1]["tradingDays"] = row.stage_trading_days
+    if include_history:
+        for row in rows:
+            if row.final_stage is None:
+                continue
+            if not segments or segments[-1]["stage"] != row.final_stage:
+                if segments:
+                    segments[-1]["exitedAt"] = row.evaluation_date
+                    segments[-1]["current"] = False
+                segments.append(
+                    {
+                        "stage": row.final_stage,
+                        "enteredAt": row.stage_entered_at,
+                        "exitedAt": None,
+                        "tradingDays": row.stage_trading_days,
+                        "current": True,
+                    }
+                )
+            else:
+                segments[-1]["tradingDays"] = row.stage_trading_days
+    formal_available = (
+        current.publication_status == FORMAL_PUBLICATION_STATUS_PUBLISHED
+        and current.final_stage is not None
+    )
+    result = {
+        "currentStage": current.final_stage,
+        "currentStageTradingDays": current.stage_trading_days,
+        "dataStatus": "FORMAL_AVAILABLE" if formal_available else "NOT_AVAILABLE",
+        "evaluationDate": current.evaluation_date,
+        "publicationStatus": current.publication_status,
+    }
+    if not include_history:
+        return result
     latest_evidence = {
         "leadership": current.leadership_evidence or {},
         "diffusion": current.diffusion_evidence or {},
@@ -928,67 +926,120 @@ def read_formal_lifecycle(session: Session, topic_id: UUID) -> dict[str, Any] | 
         "divergenceDecay": current.divergence_decay_evidence or {},
         "persistence": current.persistence_evidence or {},
     }
-    formal_available = (
-        current.publication_status == FORMAL_PUBLICATION_STATUS_PUBLISHED
-        and current.final_stage is not None
-    )
-    return {
-        "currentStage": current.final_stage,
-        "currentStageEnteredAt": current.stage_entered_at,
-        "currentStageTradingDays": current.stage_trading_days,
-        "mainRiseSegment": current.main_rise_segment,
-        "segmentEntryDate": current.segment_entry_date,
-        "segmentAnchorDate": current.segment_anchor_date,
-        "daysSinceMeaningfulExpansion": current.days_since_meaningful_expansion,
-        "drawdownFromPeakPct": (
-            float(current.drawdown_from_peak_pct)
-            if current.drawdown_from_peak_pct is not None
-            else None
-        ),
-        "history": segments,
-        "dataStatus": "FORMAL_AVAILABLE" if formal_available else "NOT_AVAILABLE",
-        "evaluationDate": current.evaluation_date,
-        "previousStage": current.previous_stage,
-        "candidateStage": current.candidate_stage,
-        "transitionDecision": current.transition_decision,
-        "transitionReason": current.transition_reason,
-        "publicationStatus": current.publication_status,
-        "contractVersion": current.contract_version,
-        "calculationVersion": current.calculation_version,
-        "evaluationMode": current.evaluation_mode,
-        "asOfAt": current.as_of_at,
-        "policyVersion": current.policy_version,
-        "evidence": latest_evidence,
-        "confidence": current.sample_confidence or {},
-        "lineage": {
-            "inputSnapshotId": str(current.input_snapshot_id)
-            if current.input_snapshot_id
-            else None,
-            "inputSnapshotIdentity": current.input_snapshot_identity,
-            "inputSnapshotHash": current.input_snapshot_hash,
-            "membershipSnapshotId": current.membership_snapshot_id,
-            "membershipSnapshotHash": current.membership_snapshot_hash,
-            "relationVersion": current.relation_version,
-            "referenceRegistryVersion": current.reference_registry_version,
-            "mappingPolicyVersion": current.mapping_policy_version,
-            "sessionCode": current.session_code,
-            "calendarCode": current.calendar_code,
-            "sourceArtifactId": current.source_artifact_id,
-            "sourceArtifactHash": current.source_artifact_hash,
-            "sourceReference": current.source_reference or {},
-            "lineageHash": current.lineage_hash,
-            "memberFactHashes": current.member_fact_hashes or {},
-            "correctionSequence": current.correction_sequence,
-            "supersessionState": current.supersession_state,
-            "decisionRevision": getattr(current, "decision_revision", 0),
-            "supersedesDecisionId": (
-                str(getattr(current, "supersedes_decision_id", None))
-                if getattr(current, "supersedes_decision_id", None)
+    result.update(
+        {
+            "currentStageEnteredAt": current.stage_entered_at,
+            "mainRiseSegment": current.main_rise_segment,
+            "segmentEntryDate": current.segment_entry_date,
+            "segmentAnchorDate": current.segment_anchor_date,
+            "daysSinceMeaningfulExpansion": current.days_since_meaningful_expansion,
+            "drawdownFromPeakPct": (
+                float(current.drawdown_from_peak_pct)
+                if current.drawdown_from_peak_pct is not None
                 else None
             ),
-            "supersessionReason": getattr(current, "supersession_reason", None),
-        },
+            "history": segments,
+            "previousStage": current.previous_stage,
+            "candidateStage": current.candidate_stage,
+            "transitionDecision": current.transition_decision,
+            "transitionReason": current.transition_reason,
+            "contractVersion": current.contract_version,
+            "calculationVersion": current.calculation_version,
+            "evaluationMode": current.evaluation_mode,
+            "asOfAt": current.as_of_at,
+            "policyVersion": current.policy_version,
+            "evidence": latest_evidence,
+            "confidence": current.sample_confidence or {},
+            "lineage": {
+                "inputSnapshotId": str(current.input_snapshot_id)
+                if current.input_snapshot_id
+                else None,
+                "inputSnapshotIdentity": current.input_snapshot_identity,
+                "inputSnapshotHash": current.input_snapshot_hash,
+                "membershipSnapshotId": current.membership_snapshot_id,
+                "membershipSnapshotHash": current.membership_snapshot_hash,
+                "relationVersion": current.relation_version,
+                "referenceRegistryVersion": current.reference_registry_version,
+                "mappingPolicyVersion": current.mapping_policy_version,
+                "sessionCode": current.session_code,
+                "calendarCode": current.calendar_code,
+                "sourceArtifactId": current.source_artifact_id,
+                "sourceArtifactHash": current.source_artifact_hash,
+                "sourceReference": current.source_reference or {},
+                "lineageHash": current.lineage_hash,
+                "memberFactHashes": current.member_fact_hashes or {},
+                "correctionSequence": current.correction_sequence,
+                "supersessionState": current.supersession_state,
+                "decisionRevision": getattr(current, "decision_revision", 0),
+                "supersedesDecisionId": (
+                    str(getattr(current, "supersedes_decision_id", None))
+                    if getattr(current, "supersedes_decision_id", None)
+                    else None
+                ),
+                "supersessionReason": getattr(current, "supersession_reason", None),
+            },
+        }
+    )
+    return result
+
+
+def read_formal_lifecycles(
+    session: Session,
+    topic_ids: list[UUID],
+    *,
+    include_history: bool = True,
+) -> dict[UUID, dict[str, Any] | None]:
+    """Read active formal lifecycle rows for many topics in one SQL query."""
+
+    if not topic_ids:
+        return {}
+    successor = aliased(TopicLifecycleFormalResult)
+    statement = select(TopicLifecycleFormalResult).where(
+        TopicLifecycleFormalResult.topic_id.in_(topic_ids),
+        TopicLifecycleFormalResult.contract_version == LIFECYCLE_CONTRACT_VERSION,
+        TopicLifecycleFormalResult.publication_status != FORMAL_PUBLICATION_STATUS_SUPERSEDED,
+        ~select(successor.id)
+        .where(successor.supersedes_decision_id == TopicLifecycleFormalResult.id)
+        .exists(),
+    )
+    if include_history:
+        statement = statement.order_by(
+            TopicLifecycleFormalResult.topic_id,
+            TopicLifecycleFormalResult.evaluation_date,
+        )
+    else:
+        # Summary views need current-state fields only, not JSON evidence or
+        # lifecycle segments. Rows stay ordered so the serializer selects the
+        # latest active decision for each topic.
+        statement = statement.options(
+            load_only(
+                TopicLifecycleFormalResult.topic_id,
+                TopicLifecycleFormalResult.evaluation_date,
+                TopicLifecycleFormalResult.final_stage,
+                TopicLifecycleFormalResult.stage_trading_days,
+                TopicLifecycleFormalResult.publication_status,
+            )
+        ).order_by(
+            TopicLifecycleFormalResult.topic_id,
+            TopicLifecycleFormalResult.evaluation_date,
+        )
+    grouped: dict[UUID, list[TopicLifecycleFormalResult]] = {}
+    for row in session.scalars(statement):
+        row_topic_id = getattr(row, "topic_id", topic_ids[0] if len(topic_ids) == 1 else None)
+        if row_topic_id is not None:
+            grouped.setdefault(row_topic_id, []).append(row)
+    return {
+        topic_id: _serialize_formal_lifecycle(
+            grouped.get(topic_id, []), include_history=include_history
+        )
+        for topic_id in topic_ids
     }
+
+
+def read_formal_lifecycle(session: Session, topic_id: UUID) -> dict[str, Any] | None:
+    """Read the active formal result; raise if the additive table is absent."""
+
+    return read_formal_lifecycles(session, [topic_id]).get(topic_id)
 
 
 __all__ = [
@@ -1001,4 +1052,5 @@ __all__ = [
     "FormalLifecycleRun",
     "input_snapshot_hash",
     "read_formal_lifecycle",
+    "read_formal_lifecycles",
 ]

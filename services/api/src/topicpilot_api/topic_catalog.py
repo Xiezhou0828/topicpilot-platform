@@ -86,6 +86,33 @@ TOPIC_MEMBER_ROWS_SQL = text(
     """
 )
 
+TOPIC_MEMBER_COUNTS_SQL = text(
+    """
+    SELECT r.topic_id, COUNT(*) AS member_count,
+           CASE
+             WHEN COUNT(DISTINCT r.relation_version) = 0 THEN NULL
+             WHEN COUNT(DISTINCT r.relation_version) = 1 THEN MIN(r.relation_version)
+             ELSE 'MIXED'
+           END AS relation_version
+    FROM topicpilot.instrument_topic_relations r
+    JOIN topicpilot.instruments i ON i.id = r.instrument_id
+    JOIN topicpilot.markets m ON m.id = i.market_id
+    JOIN topicpilot.topics t ON t.id = r.topic_id
+    WHERE r.valid_from <= :as_of_date
+      AND (r.valid_to IS NULL OR r.valid_to >= :as_of_date)
+      AND i.is_active = true
+      AND m.is_active = true
+      AND t.status NOT IN ('DISABLED', 'RETIRED')
+      AND (i.valid_from IS NULL OR i.valid_from <= :as_of_date)
+      AND (i.valid_to IS NULL OR i.valid_to >= :as_of_date)
+      AND (m.valid_from IS NULL OR m.valid_from <= :as_of_date)
+      AND (m.valid_to IS NULL OR m.valid_to >= :as_of_date)
+      AND (t.valid_from IS NULL OR t.valid_from <= :as_of_date)
+      AND (t.valid_to IS NULL OR t.valid_to >= :as_of_date)
+    GROUP BY r.topic_id
+    """
+)
+
 FORMAL_SNAPSHOT_COLUMNS = """
     s.snapshot_date, s.topic_id, s.topic_slug, s.topic_name,
     s.topic_direction, s.topic_score, s.market_grade, s.stock_count,
@@ -265,9 +292,7 @@ def _serialize_snapshot(row: Any) -> dict[str, Any] | None:
 def _load_catalog_rows(session: Session, as_of: date, slug: str | None = None) -> list[Any]:
     try:
         return list(
-            session.execute(
-                TOPIC_CATALOG_ROWS_SQL, {"as_of_date": as_of, "slug": slug}
-            ).mappings()
+            session.execute(TOPIC_CATALOG_ROWS_SQL, {"as_of_date": as_of, "slug": slug}).mappings()
         )
     except SQLAlchemyError as exc:
         raise TopicCatalogUnavailable("Topic identity read model is unavailable") from exc
@@ -287,13 +312,23 @@ def _load_member_rows(session: Session, as_of: date) -> list[Any]:
         raise TopicCatalogUnavailable("Topic membership read model is unavailable") from exc
 
 
-def _load_current_snapshots(
-    session: Session, as_of: date
-) -> tuple[dict[str, Any], bool]:
+def _load_member_counts(session: Session, as_of: date) -> dict[str, dict[str, Any]]:
     try:
-        rows = session.execute(
-            FORMAL_CURRENT_SNAPSHOT_ROWS_SQL, {"as_of_date": as_of}
-        ).mappings()
+        rows = session.execute(TOPIC_MEMBER_COUNTS_SQL, {"as_of_date": as_of}).mappings()
+    except SQLAlchemyError as exc:
+        raise TopicCatalogUnavailable("Topic membership read model is unavailable") from exc
+    return {
+        _id(row["topic_id"]): {
+            "memberCount": int(row["member_count"]),
+            "relationVersion": row["relation_version"],
+        }
+        for row in rows
+    }
+
+
+def _load_current_snapshots(session: Session, as_of: date) -> tuple[dict[str, Any], bool]:
+    try:
+        rows = session.execute(FORMAL_CURRENT_SNAPSHOT_ROWS_SQL, {"as_of_date": as_of}).mappings()
     except SQLAlchemyError:
         return {}, False
     snapshots: dict[str, Any] = {}
@@ -433,9 +468,7 @@ def _build_topic(
         "children": edges["children"],
     }
     source = {
-        "identity": _source_ref(
-            "topicpilot.topics", as_of, topic["dictionary_version"]
-        ),
+        "identity": _source_ref("topicpilot.topics", as_of, topic["dictionary_version"]),
         "hierarchy": _source_ref(
             "topicpilot.topic_hierarchy", as_of, _versions(hierarchy_versions.get(topic_id, []))
         ),
@@ -509,10 +542,138 @@ def _component_state(
     )
 
 
+def _summary_component_state(
+    session: Session, as_of: date
+) -> tuple[
+    list[Any],
+    dict[str, dict[str, Any]],
+    dict[str, dict[str, Any]],
+    dict[str, Any],
+    bool,
+    dict[str, list[str | None]],
+]:
+    topics = _load_catalog_rows(session, as_of)
+    hierarchy_rows = _load_hierarchy_rows(session, as_of)
+    member_counts = _load_member_counts(session, as_of)
+    current_snapshots, snapshot_authority_available = _load_current_snapshots(session, as_of)
+    hierarchy = _hierarchy_by_topic(hierarchy_rows)
+    hierarchy_versions: dict[str, list[str | None]] = defaultdict(list)
+    for row in hierarchy_rows:
+        hierarchy_versions[_id(row["parent_topic_id"])].append(row["hierarchy_version"])
+        hierarchy_versions[_id(row["child_topic_id"])].append(row["hierarchy_version"])
+    return (
+        topics,
+        hierarchy,
+        member_counts,
+        current_snapshots,
+        snapshot_authority_available,
+        hierarchy_versions,
+    )
+
+
+_SUMMARY_SNAPSHOT_FIELDS = (
+    "snapshotDate",
+    "topicId",
+    "topicSlug",
+    "topicName",
+    "topicDirection",
+    "topicScore",
+    "marketGrade",
+    "stockCount",
+    "observedStockCount",
+    "coveragePct",
+    "averageChange",
+    "dataStatus",
+    "scoreStatus",
+    "calculationVersion",
+)
+
+
+def _topic_summary_item(
+    topic: Any,
+    *,
+    as_of: date,
+    hierarchy: dict[str, dict[str, Any]],
+    member_counts: dict[str, dict[str, Any]],
+    current_snapshots: dict[str, Any],
+    snapshot_authority_available: bool,
+    hierarchy_versions: dict[str, list[str | None]],
+) -> dict[str, Any]:
+    topic_id = _id(topic["topic_id"])
+    member = member_counts.get(topic_id, {})
+    member_versions = {topic_id: [member.get("relationVersion")]}
+    full_item = _build_topic(
+        topic,
+        as_of=as_of,
+        hierarchy=hierarchy,
+        members={},
+        current_snapshots=current_snapshots,
+        snapshot_authority_available=snapshot_authority_available,
+        hierarchy_versions=hierarchy_versions,
+        member_versions=member_versions,
+    )
+    snapshot_envelope = full_item["currentFormalSnapshot"]
+    snapshot = snapshot_envelope["snapshot"]
+    if snapshot is not None:
+        snapshot_envelope = {
+            **snapshot_envelope,
+            "snapshot": {key: snapshot.get(key) for key in _SUMMARY_SNAPSHOT_FIELDS},
+        }
+    member_count = (
+        member.get("memberCount", 0)
+        if full_item["kind"] == "LEAF" and as_of >= FORMAL_MAPPING_EARLIEST_DATE
+        else None
+    )
+    return {
+        "topicId": full_item["topicId"],
+        "slug": full_item["slug"],
+        "name": full_item["name"],
+        "enabled": full_item["enabled"],
+        "kind": full_item["kind"],
+        "hierarchy": full_item["hierarchy"],
+        "memberCount": member_count,
+        "membersAvailability": full_item["membersAvailability"],
+        "currentFormalSnapshot": snapshot_envelope,
+    }
+
+
 def read_topic_minimum_page(
-    session: Session, *, as_of: date | None = None, limit: int = 200, offset: int = 0
+    session: Session,
+    *,
+    as_of: date | None = None,
+    limit: int = 200,
+    offset: int = 0,
+    view: str = "full",
 ) -> dict[str, Any]:
     effective_as_of = as_of or _today()
+    if view == "summary":
+        (
+            topics,
+            hierarchy,
+            member_counts,
+            current_snapshots,
+            snapshot_authority_available,
+            hierarchy_versions,
+        ) = _summary_component_state(session, effective_as_of)
+        items = [
+            _topic_summary_item(
+                topic,
+                as_of=effective_as_of,
+                hierarchy=hierarchy,
+                member_counts=member_counts,
+                current_snapshots=current_snapshots,
+                snapshot_authority_available=snapshot_authority_available,
+                hierarchy_versions=hierarchy_versions,
+            )
+            for topic in topics
+        ]
+        return {
+            "items": items[offset : offset + limit],
+            "total": len(items),
+            "limit": limit,
+            "offset": offset,
+            "asOf": effective_as_of,
+        }
     (
         topics,
         hierarchy,

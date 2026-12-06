@@ -68,9 +68,7 @@ class TopicSnapshotSourceRead(ApiModel):
     source_artifact_id: str | None = Field(default=None, alias="sourceArtifactId")
     source_artifact_hash: str | None = Field(default=None, alias="sourceArtifactHash")
     lineage_hash: str | None = Field(default=None, alias="lineageHash")
-    reference_registry_version: str | None = Field(
-        default=None, alias="referenceRegistryVersion"
-    )
+    reference_registry_version: str | None = Field(default=None, alias="referenceRegistryVersion")
     mapping_policy_version: str | None = Field(default=None, alias="mappingPolicyVersion")
 
 
@@ -142,6 +140,48 @@ class TopicMinimumReadPage(ApiModel):
     as_of: date = Field(alias="asOf")
 
 
+class TopicFormalSnapshotSummaryRead(ApiModel):
+    snapshot_date: date = Field(alias="snapshotDate")
+    topic_id: str = Field(alias="topicId")
+    topic_slug: str = Field(alias="topicSlug")
+    topic_name: str = Field(alias="topicName")
+    topic_direction: str | None = Field(default=None, alias="topicDirection")
+    topic_score: float | None = Field(default=None, alias="topicScore")
+    market_grade: str | None = Field(default=None, alias="marketGrade")
+    stock_count: int = Field(alias="stockCount")
+    observed_stock_count: int = Field(alias="observedStockCount")
+    coverage_pct: float | None = Field(default=None, alias="coveragePct")
+    average_change: float | None = Field(default=None, alias="averageChange")
+    data_status: str = Field(alias="dataStatus")
+    score_status: str = Field(alias="scoreStatus")
+    calculation_version: str = Field(alias="calculationVersion")
+
+
+class TopicCurrentSnapshotSummaryRead(ApiModel):
+    availability: TopicAvailabilityRead
+    snapshot: TopicFormalSnapshotSummaryRead | None = None
+
+
+class TopicMinimumSummaryRead(ApiModel):
+    topic_id: str = Field(alias="topicId")
+    slug: str
+    name: str
+    enabled: bool
+    kind: TopicKind
+    hierarchy: TopicHierarchyRead
+    member_count: int | None = Field(alias="memberCount")
+    members_availability: TopicAvailabilityRead = Field(alias="membersAvailability")
+    current_formal_snapshot: TopicCurrentSnapshotSummaryRead = Field(alias="currentFormalSnapshot")
+
+
+class TopicMinimumSummaryReadPage(ApiModel):
+    items: list[TopicMinimumSummaryRead]
+    total: int
+    limit: int
+    offset: int
+    as_of: date = Field(alias="asOf")
+
+
 class TopicSnapshotHistoryReadPage(ApiModel):
     items: list[TopicFormalSnapshotRead]
     total: int
@@ -154,12 +194,16 @@ class TopicSnapshotHistoryReadPage(ApiModel):
 __all__ = [
     "TopicAvailabilityRead",
     "TopicCurrentSnapshotRead",
+    "TopicCurrentSnapshotSummaryRead",
     "TopicFormalSnapshotRead",
+    "TopicFormalSnapshotSummaryRead",
     "TopicHierarchyNodeRead",
     "TopicHierarchyRead",
     "TopicMemberRead",
     "TopicMinimumRead",
     "TopicMinimumReadPage",
+    "TopicMinimumSummaryRead",
+    "TopicMinimumSummaryReadPage",
     "TopicSnapshotHistoryReadPage",
     "TopicSnapshotPublicationRead",
     "TopicSnapshotSourceRead",

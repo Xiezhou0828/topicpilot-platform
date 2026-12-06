@@ -666,9 +666,7 @@ class TopicOwnerSeededV0Read(ApiModel):
     relative: dict[str, Any] = Field(default_factory=dict)
     lifecycle: dict[str, Any] = Field(default_factory=dict)
     observation_flags: list[str] = Field(default_factory=list, alias="observationFlags")
-    observation_flag_copy: dict[str, str] = Field(
-        default_factory=dict, alias="observationFlagCopy"
-    )
+    observation_flag_copy: dict[str, str] = Field(default_factory=dict, alias="observationFlagCopy")
     quality_flags: dict[str, Any] = Field(default_factory=dict, alias="qualityFlags")
     diagnostic_only: bool = Field(alias="diagnosticOnly")
 
@@ -712,6 +710,51 @@ class TopicReadModel(ApiModel):
 
 class TopicReadModelPage(ApiModel):
     items: list[TopicReadModel]
+    total: int
+    limit: int
+    offset: int
+    query: dict[str, Any]
+
+
+class TopicGradeSummary(ApiModel):
+    grade: str | None = None
+
+
+class TopicOwnerSeededV0Summary(ApiModel):
+    status: str
+    as_of_date: str | None = Field(default=None, alias="asOfDate")
+    absolute: TopicGradeSummary
+    relative: TopicGradeSummary
+    diagnostic_only: bool = Field(alias="diagnosticOnly")
+
+
+class TopicLifecycleSummary(ApiModel):
+    current_stage: str | None = Field(alias="currentStage")
+    current_stage_trading_days: int | None = Field(alias="currentStageTradingDays")
+    data_status: LifecycleAvailability = Field(alias="dataStatus")
+
+
+class TopicReadModelSummary(ApiModel):
+    topic_id: str = Field(alias="topicId")
+    slug: str
+    name: str
+    group_name: str | None = Field(alias="groupName")
+    topic_type: str = Field(alias="topicType")
+    enabled: bool
+    data_date: date | None = Field(alias="dataDate")
+    score: float | None
+    grade: str | None
+    direction: str | None
+    strength_state: str | None = Field(alias="strengthState")
+    readable_state: str = Field(alias="readableState")
+    coverage_pct: float | None = Field(alias="coveragePct")
+    constituent_count: int = Field(alias="constituentCount")
+    owner_seeded_v0: TopicOwnerSeededV0Summary = Field(alias="ownerSeededV0")
+    lifecycle: TopicLifecycleSummary
+
+
+class TopicReadModelSummaryPage(ApiModel):
+    items: list[TopicReadModelSummary]
     total: int
     limit: int
     offset: int
@@ -1217,9 +1260,7 @@ class HomeMarketOverview(ApiModel):
     tracked_topic_count: int = Field(alias="trackedTopicCount")
     latest_snapshot_time: datetime | None = Field(alias="latestSnapshotTime")
     market_health: HomeMarketHealth | None = Field(alias="marketHealth")
-    institution_flows: HomeInstitutionalFlow | None = Field(
-        default=None, alias="institutionFlows"
-    )
+    institution_flows: HomeInstitutionalFlow | None = Field(default=None, alias="institutionFlows")
     breadth: list[HomeMarketBreadth] = Field(default_factory=list)
     distribution: HomeMarketDistribution | None = None
     indices: list[HomeMarketIndex] = Field(default_factory=list)
@@ -1272,9 +1313,7 @@ class HomeTopicCard(ApiModel):
     observation_flags: list[str] = Field(default_factory=list, alias="observationFlags")
     transition_reason: str | None = Field(default=None, alias="transitionReason")
     evaluation_status: str | None = Field(default=None, alias="evaluationStatus")
-    secondary_events: list[dict[str, Any]] = Field(
-        default_factory=list, alias="secondaryEvents"
-    )
+    secondary_events: list[dict[str, Any]] = Field(default_factory=list, alias="secondaryEvents")
     persistence_state: str | None = Field(default=None, alias="persistenceState")
     authority_status: str = Field(default="NOT_EVALUABLE", alias="authorityStatus")
     topic_status: str = Field(default="NOT_EVALUABLE", alias="topicStatus")
@@ -1300,9 +1339,7 @@ class HomeMarketPulseEvent(ApiModel):
     absolute_grade: str | None = Field(default=None, alias="absoluteGrade")
     relative_score: float | None = Field(default=None, alias="relativeScore")
     relative_grade: str | None = Field(default=None, alias="relativeGrade")
-    secondary_events: list[dict[str, Any]] = Field(
-        default_factory=list, alias="secondaryEvents"
-    )
+    secondary_events: list[dict[str, Any]] = Field(default_factory=list, alias="secondaryEvents")
     persistence_state: str | None = Field(default=None, alias="persistenceState")
     observation_flags: list[str] = Field(default_factory=list, alias="observationFlags")
     evaluation_status: str | None = Field(default=None, alias="evaluationStatus")
