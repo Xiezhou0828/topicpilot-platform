@@ -273,3 +273,27 @@ jobs:
           print("- Production writes: `NONE`")
           print("- Research/topic matching, reference-universe activation, post-close, and scheduler are separate gates.")
           PY
+      - name: Emit sealed readback evidence for the protected plan builder
+        env:
+          REPORT_PATH: ${{ runner.temp }}/stock-add-authority-readback.json
+        run: |
+          REPORT_PATH="$REPORT_PATH" python - <<'PY'
+          import json
+          import os
+          from pathlib import Path
+
+          report = json.loads(Path(os.environ["REPORT_PATH"]).read_text(encoding="utf-8"))
+          print(
+              "SEALED_READBACK_EVIDENCE "
+              + json.dumps(
+                  {
+                      "status": report["stockMaster"]["status"],
+                      "readAt": report["stockMaster"]["readAt"],
+                      "authorityReadbackSha256": report["authorityReadbackSha256"],
+                  },
+                  ensure_ascii=True,
+                  sort_keys=True,
+                  separators=(",", ":"),
+              )
+          )
+          PY
