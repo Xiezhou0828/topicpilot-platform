@@ -55,7 +55,7 @@ function unique(values: string[]): string[] {
 function storyEvidenceRefs(story: TopicStoryView | undefined): string[] {
   if (!storyIsPublic(story) || !story) return [];
   return unique([
-    ...story.sections.flatMap((section) => section.evidenceRefs ?? []),
+    ...story.sectionEvidenceRefs,
     ...story.nodes.flatMap((node) => node.evidenceRefs),
     ...story.edges.flatMap((edge) => edge.evidenceRefs),
   ]);

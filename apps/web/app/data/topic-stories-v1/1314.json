@@ -264,7 +264,13 @@
         "AN／CPL 部門收入與損益",
         "新增產能與產線調整"
       ],
-      "formalTopicMutation": "NO"
+      "formalTopicMutation": "NO",
+      "sectionEvidenceRefs": [
+        "1314-P2-001",
+        "1314-P2-005",
+        "1314-P2-006",
+        "1314-P2-007"
+      ]
     },
     {
       "schemaVersion": "stock-topic-evidence-view.v1",
@@ -425,7 +431,12 @@
         "住宅收入與毛利附註",
         "投資性不動產及子公司揭露"
       ],
-      "formalTopicMutation": "NO"
+      "formalTopicMutation": "NO",
+      "sectionEvidenceRefs": [
+        "1314-P2-003",
+        "1314-P2-005",
+        "1314-P2-007"
+      ]
     },
     {
       "schemaVersion": "stock-topic-evidence-view.v1",
@@ -631,7 +642,13 @@
         "投資性不動產變動",
         "其他部門財務附註與專案現金流"
       ],
-      "formalTopicMutation": "NO"
+      "formalTopicMutation": "NO",
+      "sectionEvidenceRefs": [
+        "1314-P2-003",
+        "1314-P2-005",
+        "1314-P2-006",
+        "1314-P2-007"
+      ]
     }
   ]
 }

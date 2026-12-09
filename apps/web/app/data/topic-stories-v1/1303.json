@@ -158,7 +158,12 @@
         "法說對價差與稼動率的說明",
         "產品別毛利或長約比例是否開始揭露"
       ],
-      "formalTopicMutation": "NO"
+      "formalTopicMutation": "NO",
+      "sectionEvidenceRefs": [
+        "1303-P2-002",
+        "1303-P2-003",
+        "1303-P2-005"
+      ]
     },
     {
       "schemaVersion": "stock-topic-evidence-view.v1",
@@ -360,7 +365,13 @@
         "高階產品稼動率與認證進度",
         "產品組合與同業供給"
       ],
-      "formalTopicMutation": "NO"
+      "formalTopicMutation": "NO",
+      "sectionEvidenceRefs": [
+        "1303-P2-002",
+        "1303-P2-003",
+        "1303-P2-004",
+        "1303-P2-005"
+      ]
     },
     {
       "schemaVersion": "stock-topic-evidence-view.v1",
@@ -503,7 +514,12 @@
         "玻纖布稼動率與價格",
         "CCL 客戶需求"
       ],
-      "formalTopicMutation": "NO"
+      "formalTopicMutation": "NO",
+      "sectionEvidenceRefs": [
+        "1303-P2-002",
+        "1303-P2-003",
+        "1303-P2-005"
+      ]
     }
   ]
 }

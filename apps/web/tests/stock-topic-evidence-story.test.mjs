@@ -33,6 +33,8 @@ test("formal Topic stories are authority-scoped and exclude emerging candidates"
       assert.ok(story.structuralRoleReference.structuralRole);
       assert.ok(!("formalAuthorityVersion" in story));
       assert.ok(!("sections" in story));
+      assert.equal(new Set(story.sectionEvidenceRefs).size, story.sectionEvidenceRefs.length);
+      assert.ok(story.sectionEvidenceRefs.every((id) => story.evidence.some((item) => item.evidenceId === id)));
       for (const evidence of story.evidence) {
         assert.ok(!("documentTitle" in evidence));
         assert.ok(!("sourceRef" in evidence));

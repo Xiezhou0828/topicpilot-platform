@@ -134,7 +134,11 @@
         "發光前端／輕量化產品出貨",
         "題材相關產品是否出現正式營收揭露"
       ],
-      "formalTopicMutation": "NO"
+      "formalTopicMutation": "NO",
+      "sectionEvidenceRefs": [
+        "1319-P1-002",
+        "1319-P3-005"
+      ]
     },
     {
       "schemaVersion": "stock-topic-evidence-view.v1",
@@ -265,7 +269,11 @@
         "客戶導入與出貨",
         "電子／智慧化產品收入是否被正式拆分"
       ],
-      "formalTopicMutation": "NO"
+      "formalTopicMutation": "NO",
+      "sectionEvidenceRefs": [
+        "1319-P1-002",
+        "1319-P3-005"
+      ]
     },
     {
       "schemaVersion": "stock-topic-evidence-view.v1",
@@ -374,7 +382,11 @@
         "雷達／鏡頭／影像處理相關合作或客戶",
         "正式財報或法說是否新增 ADAS 拆分"
       ],
-      "formalTopicMutation": "NO"
+      "formalTopicMutation": "NO",
+      "sectionEvidenceRefs": [
+        "1319-P1-002",
+        "1319-P3-005"
+      ]
     }
   ]
 }

@@ -87,6 +87,7 @@ export type TopicStoryView = {
   storyTitle: string;
   storySummary: string;
   companyParticipationSummary: string;
+  sectionEvidenceRefs: string[];
   nodes: TopicStoryNode[];
   edges: TopicStoryEdge[];
   evidence: TopicStoryEvidence[];
