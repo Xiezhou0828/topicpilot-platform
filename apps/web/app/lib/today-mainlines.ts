@@ -490,8 +490,7 @@ function isHomeMarketOverview(value: HomeMarketOverview | null): value is HomeMa
       && (value.updatedAt === null || typeof value.updatedAt === "string")
       && typeof value.dataStatus === "string"
       && value.dataStatus.trim().length > 0
-      && typeof value.trackedStockCount === "number"
-      && Number.isFinite(value.trackedStockCount)
+      && isNullableCount(value.trackedStockCount)
       && typeof value.trackedTopicCount === "number"
       && Number.isFinite(value.trackedTopicCount)
       && (value.latestSnapshotTime === null || typeof value.latestSnapshotTime === "string")

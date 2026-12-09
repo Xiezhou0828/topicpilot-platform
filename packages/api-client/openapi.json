@@ -1100,8 +1100,15 @@
             "title": "Decline"
           },
           "eligible": {
-            "title": "Eligible",
-            "type": "integer"
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Eligible"
           },
           "flat": {
             "anyOf": [
@@ -1119,16 +1126,30 @@
             "type": "string"
           },
           "observed": {
-            "title": "Observed",
-            "type": "integer"
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Observed"
           },
           "source": {
             "title": "Source",
             "type": "string"
           },
           "unavailable": {
-            "title": "Unavailable",
-            "type": "integer"
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Unavailable"
           }
         },
         "required": [
@@ -1741,8 +1762,15 @@
             "type": "string"
           },
           "trackedStockCount": {
-            "title": "Trackedstockcount",
-            "type": "integer"
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Trackedstockcount"
           },
           "trackedTopicCount": {
             "title": "Trackedtopiccount",
