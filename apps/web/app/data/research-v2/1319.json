@@ -1,0 +1,490 @@
+{
+  "schemaVersion": "company-research-view.v2",
+  "researchVersion": "v1.0-natural-source-first-pass",
+  "researchAsOf": "2026-10-10",
+  "publicationStatus": "UNPUBLISHED",
+  "summary": "東陽是台灣上市汽車零組件製造商，主要同時經營售後維修市場（AM）與原廠配套市場（OEM），以塑膠、鈑金、模具與相關車用零組件的設計、製造、銷售和全球供應為核心。",
+  "researchId": "1319-public-preview",
+  "stock": {
+    "code": "1319",
+    "nameZh": "東陽",
+    "market": "TPE"
+  },
+  "groups": [
+    {
+      "id": "company_overview",
+      "title": "公司研究概況",
+      "summary": "全球汽車售後維修零件與 OEM 零組件的整合製造商。",
+      "positioning": "東陽以 AM 碰撞替換零件為主要營收支柱，同時經營 OEM 車用零組件與模具／研發能力。",
+      "operatingModel": "AM 全球售後維修通路＋OEM 車廠與車用供應鏈配套，搭配模具開發、材料／製程與海外製造。",
+      "coreBusiness": "汽車塑膠件、鈑金件、模具、冷卻與其他車用零組件的開發、製造與銷售。",
+      "products": "保險桿、車頭／水箱護罩、儀表板、引擎蓋、葉子板、冷卻件、模具與 AGS 等。",
+      "industryRole": "位於汽車產業中游，連接材料、模具與製程供應商，以及車廠、維修通路與車身修理市場。",
+      "coreObservation": "AM 比重高於 OEM；後續應分開觀察 AM 的產品廣度與通路，以及 OEM 的客戶、產能與產品升級。"
+    },
+    {
+      "id": "business_structure",
+      "title": "產品與營收結構",
+      "businessGroups": [
+        {
+          "id": "am",
+          "name": "售後維修市場（AM）",
+          "summary": "面向全球碰撞維修與替換零件市場，提供塑膠件、鈑金件與多品項供應。",
+          "products": [
+            "am-plastic",
+            "am-sheet-metal",
+            "am-cooling"
+          ],
+          "applications": [
+            "車身碰撞維修",
+            "保險理賠維修",
+            "全球售後通路"
+          ],
+          "status": "READY"
+        },
+        {
+          "id": "oem",
+          "name": "原廠配套市場（OEM）",
+          "summary": "提供車廠與車用供應鏈塑膠件、模具、儀表板與其他配套零組件。",
+          "products": [
+            "oem-dashboard",
+            "oem-bumper",
+            "oem-mould"
+          ],
+          "applications": [
+            "車廠組裝",
+            "車型開發",
+            "車用供應鏈"
+          ],
+          "status": "READY"
+        },
+        {
+          "id": "rd-and-new-products",
+          "name": "研發與新產品",
+          "summary": "持續投入輕量化、智慧座艙、發光格柵、發光保險桿與 AGS 等產品開發。",
+          "products": [
+            "smart-cockpit",
+            "luminous-front-end",
+            "ags"
+          ],
+          "applications": [
+            "電動車外觀",
+            "智慧座艙",
+            "節能與空氣動力"
+          ],
+          "status": "PARTIAL"
+        }
+      ],
+      "products": [
+        {
+          "id": "am-plastic",
+          "name": "AM 塑膠碰撞件",
+          "businessGroupId": "am",
+          "applications": [
+            "碰撞維修",
+            "保險理賠"
+          ]
+        },
+        {
+          "id": "oem-dashboard",
+          "name": "OEM 儀表板與內外裝件",
+          "businessGroupId": "oem",
+          "applications": [
+            "OEM 車型",
+            "車內裝飾"
+          ]
+        },
+        {
+          "id": "oem-mould",
+          "name": "模具與模具開發",
+          "businessGroupId": "oem",
+          "applications": [
+            "車型開發",
+            "塑膠射出"
+          ]
+        },
+        {
+          "id": "smart-cockpit",
+          "name": "智慧座艙與觸控裝飾",
+          "businessGroupId": "rd-and-new-products",
+          "applications": [
+            "智慧座艙",
+            "人機互動"
+          ]
+        },
+        {
+          "id": "luminous-front-end",
+          "name": "發光格柵與發光保險桿",
+          "businessGroupId": "rd-and-new-products",
+          "applications": [
+            "電動車前端",
+            "LED 與光學裝飾"
+          ]
+        },
+        {
+          "id": "ags",
+          "name": "主動式進氣格柵（AGS）",
+          "businessGroupId": "rd-and-new-products",
+          "applications": [
+            "車輛節能",
+            "空氣動力"
+          ]
+        }
+      ],
+      "revenue": {
+        "datasets": [
+          {
+            "period": "FY2025",
+            "periodType": "ANNUAL",
+            "reportingBasis": "CONSOLIDATED",
+            "currency": "TWD",
+            "unit": "PERCENT",
+            "total": 100,
+            "chartEligible": true,
+            "status": "READY",
+            "items": [
+              {
+                "id": "am",
+                "name": "售後維修市場（AM）",
+                "value": 75,
+                "businessGroupId": "am"
+              },
+              {
+                "id": "oem",
+                "name": "原廠配套市場（OEM）",
+                "value": 25,
+                "businessGroupId": "oem"
+              }
+            ]
+          }
+        ]
+      },
+      "profit": {
+        "datasets": []
+      },
+      "investments": {
+        "items": [
+          {
+            "id": "ru-yang",
+            "name": "如陽工業",
+            "business": "OEM 儀表板",
+            "holdingPercent": 58.95,
+            "materiality": "BOTH",
+            "materialityReason": "年報與法說列為主要關係企業及產品鏈節點。"
+          },
+          {
+            "id": "tong-yang-holding",
+            "name": "Tong Yang Holding Corporation",
+            "business": "中國 OEM 投資平台",
+            "holdingPercent": 100,
+            "materiality": "BOTH",
+            "materialityReason": "承接中國 OEM 子公司與海外營運布局。"
+          },
+          {
+            "id": "how-bond",
+            "name": "How Bond Investment",
+            "business": "AM 塑膠件投資",
+            "holdingPercent": 100,
+            "materiality": "STRATEGIC",
+            "materialityReason": "與 AM 產品供應及海外布局相關。"
+          }
+        ],
+        "limitations": [
+          "長約覆蓋率未取得可驗證比例或金額",
+          "產品別毛利／營業利益未取得完整可比口徑",
+          "正式題材獨立收入與獲利未揭露"
+        ]
+      }
+    },
+    {
+      "id": "industry_position",
+      "title": "產業鏈與競爭位置",
+      "chains": [
+        {
+          "id": "am-aftermarket-chain",
+          "name": "AM 碰撞維修零件鏈",
+          "businessGroupId": "am",
+          "companyPosition": "MIDSTREAM",
+          "upstream": "PP、ABS、鋼材、塗料與模具",
+          "companyRole": "塑膠／鈑金碰撞件設計製造與全球供應",
+          "downstream": "進口商、經銷商、批發商、車身修理廠與保險維修市場"
+        },
+        {
+          "id": "oem-vehicle-chain",
+          "name": "OEM 車用零組件鏈",
+          "businessGroupId": "oem",
+          "companyPosition": "MIDSTREAM",
+          "upstream": "金屬、塑膠材料、模具與製程設備",
+          "companyRole": "儀表板、保險桿、格柵、模具及其他配套件",
+          "downstream": "台灣與中國車廠、組裝廠及車用供應鏈"
+        },
+        {
+          "id": "smart-vehicle-chain",
+          "name": "智慧／電動車產品開發鏈",
+          "businessGroupId": "rd-and-new-products",
+          "companyPosition": "MIDSTREAM",
+          "upstream": "光學膜、LED、SMT、半透材料、電子控制與塑膠製程",
+          "companyRole": "智慧座艙、發光格柵、發光保險桿與 AGS 研發／產品化",
+          "downstream": "新車型、電動車前端與車內人機互動應用"
+        }
+      ]
+    },
+    {
+      "id": "growth_and_risks",
+      "title": "成長驅動與主要風險",
+      "growthFactors": [
+        {
+          "id": "growth-am",
+          "name": "AM 市場與產品覆蓋",
+          "summary": "AM 占比高且產品品項廣，北美與歐洲通路仍是主要觀察方向。",
+          "indicators": [
+            "AM 營收與毛利率",
+            "北美市場出貨",
+            "認證產品比例"
+          ],
+          "horizon": "中期",
+          "relatedRiskIds": [
+            "risk-demand"
+          ],
+          "status": "READY"
+        },
+        {
+          "id": "growth-new-products",
+          "name": "智慧座艙與電動車產品化",
+          "summary": "研發已揭露，但是否形成量產與獲利仍待後續公告與法說確認。",
+          "indicators": [
+            "量產車型",
+            "客戶導入",
+            "產品營收"
+          ],
+          "horizon": "中期",
+          "relatedRiskIds": [
+            "risk-rd"
+          ],
+          "status": "PARTIAL"
+        },
+        {
+          "id": "growth-tooling",
+          "name": "模具開發與供應整合",
+          "summary": "一站式供應與模具能力有助於提升產品覆蓋與客戶黏著。",
+          "indicators": [
+            "模具開發投入",
+            "產品品項",
+            "產能利用"
+          ],
+          "horizon": "中期",
+          "relatedRiskIds": [
+            "risk-cost"
+          ],
+          "status": "READY"
+        }
+      ],
+      "riskFactors": [
+        {
+          "id": "risk-demand",
+          "name": "車市與維修需求波動",
+          "summary": "車廠產量、售後維修需求與全球市場景氣會影響營收與產能配置。",
+          "indicators": [
+            "OEM 營收",
+            "AM 出貨",
+            "庫存與稼動率"
+          ],
+          "horizon": null,
+          "relatedGrowthIds": [
+            "growth-am"
+          ],
+          "status": "READY"
+        },
+        {
+          "id": "risk-cost",
+          "name": "材料、模具與製造成本",
+          "summary": "原材料、半成品、人工、製造費用與模具折舊均會影響毛利。",
+          "indicators": [
+            "AM/OEM 毛利率",
+            "材料成本占比",
+            "模具折舊"
+          ],
+          "horizon": null,
+          "relatedGrowthIds": [
+            "growth-tooling"
+          ],
+          "status": "READY"
+        },
+        {
+          "id": "risk-rd",
+          "name": "新產品量產與客戶導入",
+          "summary": "研發方向與正式量產收入之間仍存在時間差。",
+          "indicators": [
+            "客戶導入",
+            "量產車型",
+            "新產品營收"
+          ],
+          "horizon": null,
+          "relatedGrowthIds": [
+            "growth-new-products"
+          ],
+          "status": "PARTIAL"
+        }
+      ]
+    },
+    {
+      "id": "financial_commentary",
+      "title": "財報與法說會補充",
+      "metrics": [
+        {
+          "id": "revenue-2025",
+          "label": "合併營收",
+          "value": 25094.263,
+          "unit": "TWD_MILLION",
+          "period": "FY2025",
+          "periodType": "ANNUAL",
+          "reportingBasis": "CONSOLIDATED",
+          "metricDefinition": "公司合併營業收入，原始單位新台幣仟元換算為百萬元。",
+          "type": "FACT",
+          "status": "READY"
+        },
+        {
+          "id": "revenue-q2-2026",
+          "label": "2026 第二季營收",
+          "value": 5663,
+          "unit": "TWD_MILLION",
+          "period": "2026-Q2",
+          "periodType": "QUARTER",
+          "reportingBasis": "CONSOLIDATED",
+          "metricDefinition": "法人說明會簡報列示之單季合併營收。",
+          "type": "FACT",
+          "status": "READY"
+        },
+        {
+          "id": "gross-margin-q2-2026",
+          "label": "2026 第二季合併毛利率",
+          "value": 32.53,
+          "unit": "PERCENT",
+          "period": "2026-Q2",
+          "periodType": "QUARTER",
+          "reportingBasis": "CONSOLIDATED",
+          "metricDefinition": "法人說明會簡報列示之合併毛利率。",
+          "type": "FACT",
+          "status": "READY"
+        },
+        {
+          "id": "operating-income-q2-2026",
+          "label": "2026 第二季營業利益",
+          "value": 892,
+          "unit": "TWD_MILLION",
+          "period": "2026-Q2",
+          "periodType": "QUARTER",
+          "reportingBasis": "CONSOLIDATED",
+          "metricDefinition": "法人說明會簡報列示之單季營業利益。",
+          "type": "FACT",
+          "status": "READY"
+        },
+        {
+          "id": "am-share-fy2025",
+          "label": "2025 AM 營收比重",
+          "value": 75,
+          "unit": "PERCENT",
+          "period": "FY2025",
+          "periodType": "ANNUAL",
+          "reportingBasis": "CONSOLIDATED",
+          "metricDefinition": "法人說明會簡報列示 AM 佔合併營收比例。",
+          "type": "FACT",
+          "status": "READY"
+        }
+      ],
+      "managementTopics": [
+        {
+          "id": "management-am-oem",
+          "topic": "AM／OEM 結構",
+          "summary": "管理層以 AM 比重較高、OEM 產品與市場布局並行描述營運結構。",
+          "statementDate": "2026-09-10"
+        },
+        {
+          "id": "management-capacity",
+          "topic": "模具開發與產能擴充",
+          "summary": "管理層持續強調模具開發、產品覆蓋與海外產能配置。",
+          "statementDate": "2026-09-10"
+        }
+      ],
+      "items": [],
+      "fullResearch": {
+        "revenueStructure": {
+          "investmentProfitDrivers": "年報與法說列有多家子公司與轉投資清冊；營收與策略重要性可確認，但本包不把轉投資公司營收或權益法損益直接當成母公司單一產品獲利。",
+          "v2": {}
+        }
+      }
+    },
+    {
+      "id": "sources_and_limitations",
+      "title": "研究來源與資料限制",
+      "uncertainties": [
+        "長約覆蓋率未取得可驗證比例或金額",
+        "產品別毛利／營業利益未取得完整可比口徑",
+        "正式題材獨立收入與獲利未揭露",
+        "同業成本曲線尚未形成一致的產品、期間與成本口徑",
+        "市場占有率部分為公司／管理層揭露，與第三方統計仍需分開標示",
+        "競爭優勢不等於未來獲利保證"
+      ],
+      "conflicts": [],
+      "gaps": [
+        {
+          "reason": "年報、最新兩季季報與最新兩次法說簡報未提供可驗證的長約覆蓋率比例、金額或合約量；質性客戶合作不能反推。"
+        },
+        {
+          "reason": "可取得 AM/OEM 及公司層級毛利資訊，但未取得完整產品別毛利或營業利益，不能以營收組合替代。"
+        },
+        {
+          "reason": "已列候選同業，但沒有至少兩家在同產品、同期間、同成本定義下的可比成本資料，因此不形成成本曲線。"
+        },
+        {
+          "reason": "公司公開財務資料以 AM/OEM、地區或公司層級呈現，未將 EV、ADAS 或車用電子正式題材獨立拆分。"
+        },
+        {
+          "reason": "本輪取得最新兩次法說簡報與官方索引，但未取得可核對的完整逐字稿／問答文字。"
+        }
+      ],
+      "sources": [
+        {
+          "type": "OFFICIAL_IR_PAGE",
+          "tier": "P2",
+          "publisher": "東陽事業集團",
+          "documentDate": "2026-10-08",
+          "url": "https://www.tyg.com.tw/en/investor_relations/",
+          "id": "official-1"
+        },
+        {
+          "type": "OFFICIAL_ANNUAL_REPORT",
+          "tier": "P1",
+          "publisher": "東陽實業廠股份有限公司",
+          "documentDate": "2026-05-28",
+          "url": "https://www.tyg.com.tw/?sdm_process_download=1&download_id=3637",
+          "id": "official-2"
+        },
+        {
+          "type": "OFFICIAL_Q1_FINANCIAL_REPORT",
+          "tier": "P1",
+          "publisher": "東陽實業廠股份有限公司",
+          "documentDate": "2026-05-13",
+          "url": "https://www.tyg.com.tw/?sdm_process_download=1&download_id=3612",
+          "id": "official-3"
+        },
+        {
+          "type": "OFFICIAL_Q2_FINANCIAL_REPORT",
+          "tier": "P1",
+          "publisher": "東陽實業廠股份有限公司",
+          "documentDate": "2026-08-13",
+          "url": "https://www.tyg.com.tw/?sdm_process_download=1&download_id=3613",
+          "id": "official-4"
+        },
+        {
+          "type": "OFFICIAL_COMPANY_WEBSITE",
+          "tier": "P2",
+          "publisher": "東陽事業集團",
+          "documentDate": null,
+          "url": "https://www.tyg.com.tw/",
+          "id": "official-5"
+        }
+      ]
+    }
+  ]
+}

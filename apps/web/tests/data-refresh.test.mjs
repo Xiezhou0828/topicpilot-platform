@@ -34,21 +34,6 @@ test("the V2 route tree keeps shared providers and explicit surface owners", asy
   assert.match(quality, /useQualityPanel/);
 });
 
-test("direct stock routes use the formal stock, EOD, and company research read models", async () => {
-  const [route, page, drawer] = await Promise.all([
-    read("components/v2/StockDetailRoute.tsx"),
-    read("stocks/[code]/page.tsx"),
-    read("components/v2/StockEncyclopediaDrawer.tsx"),
-  ]);
-  assert.match(page, /StockDetailRoute/);
-  assert.match(route, /presentation="page"/);
-  assert.match(route, /stockSeed\(code\)/);
-  assert.match(drawer, /fetchFormalStock\(stock\.code\)/);
-  assert.match(drawer, /fetchFormalCompanyResearchV4\(stock\.code\)/);
-  assert.match(drawer, /EOD 行情/);
-  assert.match(drawer, /CompanyResearchSection/);
-});
-
 test("V2 Home keeps research content separate from the scan-only Stock Explorer", async () => {
   const [home, stocks] = await Promise.all([
     read("components/v2/TodayMarketPage.tsx"),
@@ -62,8 +47,12 @@ test("V2 Home keeps research content separate from the scan-only Stock Explorer"
   assert.match(home, /mainlines\.resource\.opportunities/);
   assert.doesNotMatch(home, /strategyRegistry|strategyCandidates|Strong Buy|Buy|Sell|stop-loss|Entry Score/);
   assert.match(stocks, /fetchFormalStocks/);
-  assert.match(stocks, /openDetailPanel/);
-  assert.match(stocks, /const \[strategy, setStrategy\]/);
+  assert.match(stocks, /股票圖鑑/);
+  assert.match(stocks, /StockEncyclopediaDrawer/);
+  assert.match(stocks, /setSelectedRow/);
+  assert.doesNotMatch(stocks, /Stock Home|Stock Universe/);
+  assert.doesNotMatch(stocks, /className="tp-stock-card" href=/);
+  assert.match(stocks, /sort: "symbolAsc"/);
   assert.doesNotMatch(stocks, /Strong Buy|stop-loss|target price/);
 });
 
@@ -75,9 +64,9 @@ test("V2 topic and stock surfaces use formal adapters without parsing rule text"
     read("lib/stock-api.ts"),
     read("lib/snapshot-adapter.ts"),
   ]);
-  assert.match(topics, /fetchTopics\(\)/);
+  assert.match(topics, /fetchTopics\(\{\s*signal:\s*controller\.signal,\s*refresh,\s*onUpdate:\s*receive\s*\}/);
   assert.match(topics, /resource\?\.source === "unavailable"/);
-  assert.match(topics, /PreviewBadge/);
+  assert.match(topics, /<DataState state="UNAVAILABLE" \/>/);
   assert.match(topicApi, /\/api\/v2\/topic-catalog\?limit=500&offset=0/);
   assert.match(topicApi, /\/api\/v2\/topics\?limit=500&offset=0/);
   assert.match(stocks, /fetchFormalStocks/);

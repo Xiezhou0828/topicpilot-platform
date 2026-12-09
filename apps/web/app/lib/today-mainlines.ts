@@ -143,6 +143,7 @@ export type TodayMainlinesResource = {
 
 export type TodayMainlinesLoadState = {
   loading: boolean;
+  refresh: () => void;
   resource: TodayMainlinesResource;
 };
 
@@ -490,10 +491,8 @@ function isHomeMarketOverview(value: HomeMarketOverview | null): value is HomeMa
       && (value.updatedAt === null || typeof value.updatedAt === "string")
       && typeof value.dataStatus === "string"
       && value.dataStatus.trim().length > 0
-      && typeof value.trackedStockCount === "number"
-      && Number.isFinite(value.trackedStockCount)
-      && typeof value.trackedTopicCount === "number"
-      && Number.isFinite(value.trackedTopicCount)
+      && isNullableCount(value.trackedStockCount)
+      && isNullableCount(value.trackedTopicCount)
       && (value.latestSnapshotTime === null || typeof value.latestSnapshotTime === "string")
       && typeof value.source === "string"
       && value.source.trim().length > 0
@@ -532,7 +531,7 @@ function mapMarketOverview(
       asOf,
       source,
       dataStatus,
-      reason: transportErrorReason(resource, "Market Overview"),
+      reason: overviewStatus?.userMessage?.trim() || transportErrorReason(resource, "Market Overview"),
     };
   }
 
@@ -558,7 +557,7 @@ function mapMarketOverview(
       asOf,
       source,
       dataStatus,
-      reason: resource.metadata.reason ?? "市場概況尚未完成發布。",
+      reason: overviewStatus?.userMessage?.trim() || resource.metadata.reason || "市場概況尚未完成發布。",
     };
   }
 
@@ -578,7 +577,7 @@ function mapMarketOverview(
     dataStatus,
     reason: presentationState === "FORMAL"
       ? null
-      : resource.metadata.reason ?? "市場概況目前僅供預覽。",
+      : overviewStatus?.userMessage?.trim() || resource.metadata.reason || "市場概況目前僅供預覽。",
   };
 }
 
@@ -697,25 +696,6 @@ export function toTodayMainlinesResource(
     };
   }
 
-  if (
-    data.length === 0
-    && state === "FORMAL"
-    && resource.metadata.sectionStatuses.mainTopics?.reasonCode === "NO_ELIGIBLE_MAIN_TOPICS"
-  ) {
-    return {
-      state: "EMPTY",
-      data: [],
-      ...shared,
-      reason: sectionUserMessage(resource, "mainTopics", "今日主線評估已完成，目前沒有符合主線條件的題材。"),
-      dailyFocus,
-      marketEvents,
-      marketOverview,
-      opportunities,
-      heating,
-      cooling,
-    };
-  }
-
   if (data.length === 0) {
     return {
       state: "UNAVAILABLE",
@@ -780,9 +760,10 @@ export async function fetchTodayMainlines(
 }
 
 export function useTodayMainlines(): TodayMainlinesLoadState {
-  const { loading, resource } = useTodayHomeResource();
+  const { loading, resource, refresh } = useTodayHomeResource();
   return {
     loading,
+    refresh,
     resource: toTodayMainlinesResource(resource),
   };
 }

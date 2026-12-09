@@ -5,7 +5,7 @@ import { Bell, Search, Star, UserRound } from "lucide-react";
 import { useState } from "react";
 
 export const navItems = [
-  ["今日市場", "/"], ["題材", "/topics"], ["股票", "/stocks"],
+  ["今日市場", "/"], ["今日排行", "/rankings"], ["題材", "/topics"], ["股票圖鑑", "/stocks"],
   ["收藏", "/favorites"], ["機會", "/opportunities"], ["AI研究室", "/ai-studio"],
 ] as const;
 

@@ -19,12 +19,11 @@ test("topic catalog consumes backend lifecycle stages and keeps non-stage states
 
 test("topic detail displays backend lifecycle/shadow data and has explicit pending states", async () => {
   const page = await read("components/v2/TopicDetailPage.tsx");
-  assert.match(page, /function FormalLifecycle/);
+  assert.match(page, /function LifecycleSection/);
   assert.match(page, /lifecycleStageForDetail/);
   assert.match(page, /dataStatus/);
-  assert.match(page, /OwnerSeededV0Section/);
-  assert.match(page, /leader_change_pct/);
+  assert.match(page, /尚未提供正式判斷/);
   assert.match(page, /<EmptyState title=/);
-  assert.match(page, /Formal lifecycle read model/);
-  assert.match(page, /publication\.lifecycle/);
+  assert.match(page, /階段歷程/);
+  assert.doesNotMatch(page, /Backend|FORMAL_NOT_WIRED|OwnerSeededV0Section/);
 });

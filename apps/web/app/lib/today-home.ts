@@ -1,12 +1,13 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import {
   createTopicPilotClient,
   type FetchLike,
 } from "../../../../packages/api-client/src/client.mjs";
 import type { components } from "./generated-api";
 import { getFormalApiBaseUrl } from "./stock-api";
+import { readPublicBrowserData } from "./public-browser-data";
 
 export type HomeResponse = components["schemas"]["HomeResponse"];
 export type HomeTopicCard = components["schemas"]["HomeTopicCard"];
@@ -61,6 +62,7 @@ export type TodayHomeResource = {
 export type TodayHomeLoadState = {
   loading: boolean;
   resource: TodayHomeResource;
+  refresh: () => void;
 };
 
 export const TODAY_MAINLINES_PREVIEW_ENABLED = process.env.NEXT_PUBLIC_ENABLE_TODAY_MAINLINES_PREVIEW === "true";
@@ -241,11 +243,38 @@ export function mapHomeToTodayHomeResource(
   };
 }
 
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return value !== null && typeof value === "object" && !Array.isArray(value);
+}
+
+function validatePublicHome(value: unknown): HomeResponse {
+  if (!isRecord(value) || !isRecord(value.marketOverview) || !isRecord(value.dataQuality)) {
+    throw new TypeError("Invalid Today Home response");
+  }
+  const quality = value.dataQuality;
+  if (
+    typeof value.marketOverview.dataStatus !== "string"
+    || ["status", "source", "classification"].some((key) => typeof quality[key] !== "string")
+    || ["mainTopics", "heatingTopics", "coolingTopics", "marketPulse", "opportunities"].some((key) => {
+      const entries = value[key];
+      return !Array.isArray(entries) || !entries.every(isRecord);
+    })
+    || (value.publication != null && (!isRecord(value.publication) || typeof value.publication.state !== "string"))
+  ) {
+    throw new TypeError("Invalid Today Home response");
+  }
+  const home = value as HomeResponse;
+  metadataFromHome(home);
+  return home;
+}
+
 export async function fetchTodayHomeResource(options: {
   baseUrl?: string | null;
   fetchImpl?: FetchLike;
   signal?: AbortSignal;
   previewEnabled?: boolean;
+  refresh?: boolean;
+  onUpdate?: (resource: TodayHomeResource) => void;
 } = {}): Promise<TodayHomeResource> {
   const baseUrl = options.baseUrl?.trim() || getFormalApiBaseUrl();
   if (!baseUrl) {
@@ -253,12 +282,38 @@ export async function fetchTodayHomeResource(options: {
   }
 
   try {
-    const client = createTopicPilotClient({
-      baseUrl,
-      ...(options.fetchImpl ? { fetchImpl: options.fetchImpl } : {}),
-    });
-    const home = await client.getHome({ signal: options.signal });
-    return mapHomeToTodayHomeResource(home, options.previewEnabled ?? TODAY_MAINLINES_PREVIEW_ENABLED);
+    const previewEnabled = options.previewEnabled ?? TODAY_MAINLINES_PREVIEW_ENABLED;
+    const project = (home: HomeResponse) => mapHomeToTodayHomeResource(home, previewEnabled);
+    const origin = baseUrl.replace(/\/+$/, "");
+    async function load(signal?: AbortSignal) {
+      const client = createTopicPilotClient({
+        baseUrl: origin,
+        fetchImpl: options.fetchImpl ?? (async (url, init) => {
+          const response = await globalThis.fetch(url, {
+            ...init, cache: "no-store", credentials: "omit",
+          });
+          if (response.ok && response.status !== 200) {
+            throw new TypeError("Unexpected Today Home HTTP status");
+          }
+          return response;
+        }),
+      });
+      const response = await client.getHome({ signal });
+      return options.fetchImpl ? response : validatePublicHome(response);
+    }
+    // An injected transport may carry user-specific credentials. Never share it.
+    const home = options.fetchImpl
+      ? await load(options.signal)
+      : await readPublicBrowserData({
+        key: `today-home:public:${origin}/api/v2/home`,
+        signal: options.signal,
+        refresh: options.refresh,
+        onUpdate: options.onUpdate ? (value) => options.onUpdate?.(project(value)) : undefined,
+        canStore: (value) => classifyPublication(value, false).state === "FORMAL"
+          && !/SYNTHETIC|FIXTURE|DEMO|SHADOW/i.test(publicationMarkers(value)),
+        load,
+      });
+    return project(home);
   } catch (error) {
     if (options.signal?.aborted) {
       return errorTodayHomeResource("Today Home 請求已取消。");
@@ -270,20 +325,26 @@ export async function fetchTodayHomeResource(options: {
 export function useTodayHomeResource(): TodayHomeLoadState {
   const [loading, setLoading] = useState(true);
   const [resource, setResource] = useState<TodayHomeResource>(() => loadingTodayHomeResource());
+  const [refreshCount, setRefreshCount] = useState(0);
+  const refresh = useCallback(() => {
+    setLoading(true);
+    setRefreshCount((count) => count + 1);
+  }, []);
 
   useEffect(() => {
     const controller = new AbortController();
-    let active = true;
-    void fetchTodayHomeResource({ signal: controller.signal }).then((next) => {
-      if (!active) return;
+    function apply(next: TodayHomeResource) {
+      if (controller.signal.aborted) return;
       setResource(next);
       setLoading(false);
-    });
-    return () => {
-      active = false;
-      controller.abort();
-    };
-  }, []);
+    }
+    void fetchTodayHomeResource({
+      signal: controller.signal,
+      refresh: refreshCount > 0,
+      onUpdate: apply,
+    }).then(apply);
+    return () => controller.abort();
+  }, [refreshCount]);
 
-  return { loading, resource };
+  return { loading, resource, refresh };
 }

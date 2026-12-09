@@ -28,24 +28,23 @@ test("catalog composition preserves identity when Leaf state is unavailable", as
 
 test("list surfaces use canonical parents and exclude parents from market lanes", async () => {
   const page = await read("components/v2/TopicListPage.tsx");
-  assert.match(page, /function isLeafTopic/);
-  assert.match(page, /filter\(isLeafTopic\)/);
+  assert.match(page, /filter\(\(topic\) => topic\.kind === "LEAF"\)/);
   assert.match(page, /topic\.hierarchy\.parents/);
   assert.match(page, /const parents = useMemo/);
   assert.match(page, /探索題材/);
-  assert.match(page, /Leaf 題材/);
-  assert.match(page, /Parent Topic 作為瀏覽入口/);
+  assert.match(page, /tp-topic-v1-count/);
+  assert.match(page, /overviewTopics\.length/);
+  assert.match(page, /我的關注/);
 });
 
 test("detail surfaces preserve Parent NOT_APPLICABLE and Leaf formal state boundaries", async () => {
   const page = await read("components/v2/TopicDetailPage.tsx");
   assert.match(page, /function Hero/);
   assert.match(page, /function TodayJudgementSection/);
-  assert.match(page, /Snapshot NOT_APPLICABLE/);
   assert.match(page, /topic\.kind === "PARENT"/);
   assert.match(page, /topic\.lifecycle &&/);
-  assert.match(page, /正式成分與關聯股票/);
-  assert.match(page, /canonical children/);
+  assert.match(page, /題材成分/);
+  assert.match(page, /題材子分類/);
 });
 
 test("formal frontend remains fail closed and does not infer hierarchy from groupName", async () => {

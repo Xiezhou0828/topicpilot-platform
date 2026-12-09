@@ -38,7 +38,7 @@ test("legacy watchlist preserves its eight-column scan hierarchy", async () => {
   assert.doesNotMatch(page, /<th>Entry|<th>Gate|<th>Target/);
 });
 
-test("signal lamps retain all states and direct stock routes use formal research", async () => {
+test("signal lamps retain positive, negative, neutral and missing states", async () => {
   const [lamps, css, detail] = await Promise.all([
     read("components/StockSignalLamps.tsx"),
     read("globals.css"),
@@ -48,21 +48,24 @@ test("signal lamps retain all states and direct stock routes use formal research
     assert.match(lamps, new RegExp(`"${state}"`));
     assert.match(css, new RegExp(`\\.signalLamp\\.${state}`));
   }
-  assert.match(detail, /StockDetailRoute/);
-  const route = await read("components/v2/StockDetailRoute.tsx");
-  const drawer = await read("components/v2/StockEncyclopediaDrawer.tsx");
-  assert.match(route, /presentation="page"/);
-  assert.match(drawer, /EOD 行情/);
-  assert.match(drawer, /CompanyResearchSection/);
+  const detailPage = await read("components/v2/StockDetailPage.tsx");
+  assert.match(detail, /StockDetailPage/);
+  for (const marker of ["tp-stock-detail-hero", "總覽", "技術分析", "籌碼面", "公司研究", "題材關聯"]) {
+    assert.match(detailPage, new RegExp(marker));
+  }
+  assert.match(detailPage, /既有技術資料/);
+  assert.match(detailPage, /籌碼資料尚未提供/);
+  assert.match(detailPage, /StockResearchCards/);
+  assert.doesNotMatch(detailPage, /trigger price|stop-loss|Strong Buy|K-line/i);
 });
 
 test("V2 Topic Overview has explicit unavailable and Preview recovery states", async () => {
   const [topics, api] = await Promise.all([read("components/v2/TopicListPage.tsx"), read("lib/topic-api.ts")]);
-  assert.match(topics, /fetchTopics\(\)/);
+  assert.match(topics, /fetchTopics\(\{\s*signal:\s*controller\.signal,\s*refresh,\s*onUpdate:\s*receive\s*\}/);
   assert.match(topics, /resource\?\.source === "unavailable"/);
   assert.match(topics, /<DataState state="UNAVAILABLE" \/>/);
   assert.match(topics, /<EmptyState title=/);
-  assert.match(topics, /PreviewBadge/);
+  assert.match(topics, /正式題材清單目前無法取得/);
   assert.match(api, /NEXT_PUBLIC_ENABLE_TOPIC_PREVIEW/);
   assert.match(api, /\/api\/v2\/topics/);
 });

@@ -108,8 +108,9 @@ test("V2 Home does not expose the legacy strategy candidate drilldown", async ()
   assert.match(home, /resource\.data\.map/);
   assert.match(home, /href=\{`\/topics\/\$\{topic\.slug\}`\}/);
   assert.match(stocks, /fetchFormalStocks/);
-  assert.match(stocks, /tp-stock-grid/);
-  assert.match(stocks, /tp-stock-advanced-toggle/);
+  assert.match(stocks, /tp-stock-card-grid/);
+  assert.match(stocks, /tp-stock-universe-toolbar/);
+  assert.doesNotMatch(stocks, /tp-stock-advanced-toggle|strategyCandidates|selectedStrategy/);
   assert.doesNotMatch(home, /Buy|Sell|Strong Buy|Entry Score|stop-loss/);
 });
 

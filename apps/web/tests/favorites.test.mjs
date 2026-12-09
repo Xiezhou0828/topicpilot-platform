@@ -114,7 +114,7 @@ test("favorites route, navigation and shared change event are wired", () => {
   assert.match(topicDetail, /useTopicFavoritesState/);
   assert.doesNotMatch(topicDetail, /const \[favorite, setFavorite\]/);
   assert.match(explorer, /FavoriteStar/);
-  assert.match(explorer, /toggleFavorite\(stock\.code/);
-  assert.match(drawer, /isFavorite\(displayStock\.code, displayStock\.market\)/);
+  assert.match(explorer, /toggleFavorite\(row\.code/);
+  assert.match(drawer, /isFavorite\(display\.code, display\.market\)/);
   assert.doesNotMatch(workspace, /成本|張數|損益|買進|賣出|推薦/);
 });

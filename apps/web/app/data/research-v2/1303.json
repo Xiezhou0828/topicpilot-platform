@@ -1,0 +1,1001 @@
+{
+  "schemaVersion": "company-research-view.v2",
+  "researchVersion": "v2.0-frontend-content-contract",
+  "researchAsOf": "2026-10-10",
+  "publicationStatus": "UNPUBLISHED",
+  "summary": "本版以目前前端六區閱讀順序重新整理 1303 南亞研究內容，保留官方年報、最新兩季財報與最近兩次法說資料；未揭露的預測 EPS、合理股價、產品別獲利與長約覆蓋率不填入推估值。",
+  "researchId": "1303-public-preview",
+  "stock": {
+    "code": "1303",
+    "nameZh": "南亞",
+    "market": "TPE"
+  },
+  "groups": [
+    {
+      "id": "company_overview",
+      "title": "公司研究概況",
+      "summary": "2026 年上半年獲利改善同時受到電子材料本業與轉投資收益影響，兩者不可混為同一成長來源。",
+      "positioning": "南亞是以塑膠加工、化工原料、電子材料與聚酯為核心的多事業群綜合材料公司，透過多元產品與全球生產／銷售網路服務電子、化工、聚酯及塑膠加工市場。",
+      "operatingModel": "多事業群製造與全球生產／銷售網路並行。",
+      "coreBusiness": "電子材料、塑膠產品、塑膠原料／化工與聚酯。",
+      "products": "玻纖、樹脂、銅箔、CCL、PCB、化工原料與聚酯加工品。",
+      "industryRole": "同時位於電子材料、化工、聚酯與塑膠加工鏈。",
+      "coreObservation": "2026 年上半年獲利改善同時受到電子材料本業與轉投資收益影響，兩者不可混為同一成長來源。",
+      "overviewData": {
+        "businessModel": {
+          "shortDesc": "多事業群製造與全球生產／銷售網路並行。"
+        },
+        "coreBusiness": {
+          "shortDesc": "電子材料、塑膠產品、塑膠原料／化工與聚酯。"
+        },
+        "mainProducts": {
+          "shortDesc": "玻纖、樹脂、銅箔、CCL、PCB、化工原料與聚酯加工品。"
+        },
+        "industryRole": {
+          "shortDesc": "同時位於電子材料、化工、聚酯與塑膠加工鏈。"
+        }
+      },
+      "overviewDetails": {
+        "businessModel": [
+          {
+            "label": "獲利機制",
+            "content": "本業由電子材料、塑膠、化工與聚酯事業群共同形成，另受權益法投資收益影響。"
+          },
+          {
+            "label": "營運特性",
+            "content": "產品線跨越材料、化工與加工，收入與獲利需拆到事業群觀察。"
+          },
+          {
+            "label": "閱讀方式",
+            "content": "電子材料成長、傳統產品循環與轉投資收益不可混為單一成長來源。"
+          }
+        ],
+        "coreBusiness": [
+          {
+            "label": "電子材料",
+            "content": "玻纖、樹脂、銅箔、CCL 與 PCB，連結高速運算、伺服器與網通。"
+          },
+          {
+            "label": "化工塑膠",
+            "content": "乙二醇、雙酚 A、可塑劑與塑膠加工品，受原料與報價循環影響。"
+          },
+          {
+            "label": "聚酯產品",
+            "content": "聚酯粒、纖維與膜，服務紡織、包材與工業用途。"
+          }
+        ],
+        "mainProducts": [
+          {
+            "label": "電子材料",
+            "content": "玻纖絲／布、環氧樹脂、銅箔、銅箔基板（CCL）與印刷電路板（PCB）。"
+          },
+          {
+            "label": "終端應用",
+            "content": "高速運算、伺服器、網通、車用板、建材、包材與工業用途。"
+          },
+          {
+            "label": "揭露邊界",
+            "content": "產品收入可取得，但單一產品毛利或營業利益尚未揭露。"
+          }
+        ],
+        "industryRole": [
+          {
+            "label": "鏈條定位",
+            "content": "電子材料線涵蓋玻纖、樹脂、銅箔、CCL 與 PCB，屬整合型材料布局。"
+          },
+          {
+            "label": "競爭優勢",
+            "content": "材料鏈較完整，可跨多個材料與應用環節提供產品。"
+          },
+          {
+            "label": "限制條件",
+            "content": "產品別獲利、長約覆蓋率與客戶集中度未揭露。"
+          }
+        ]
+      }
+    },
+    {
+      "id": "business_structure",
+      "title": "產品與營收結構",
+      "businessGroups": [
+        {
+          "id": "electronic-materials",
+          "name": "電子材料",
+          "summary": "玻纖、樹脂、銅箔、CCL 與 PCB 材料鏈。",
+          "applications": [],
+          "status": "READY"
+        },
+        {
+          "id": "chemical",
+          "name": "塑膠原料／化工",
+          "summary": "乙二醇、雙酚 A、可塑劑等化工原料。",
+          "applications": [],
+          "status": "READY"
+        },
+        {
+          "id": "polyester",
+          "name": "聚酯",
+          "summary": "聚酯粒、纖維與膜產品。",
+          "applications": [],
+          "status": "READY"
+        },
+        {
+          "id": "plastic-products",
+          "name": "塑膠產品",
+          "summary": "塑膠加工品與終端材料。",
+          "applications": [],
+          "status": "READY"
+        }
+      ],
+      "products": [
+        {
+          "id": "electronic-materials-玻纖絲",
+          "name": "玻纖絲",
+          "businessGroupId": "electronic-materials",
+          "applications": [
+            "電子材料"
+          ]
+        },
+        {
+          "id": "electronic-materials-玻纖布",
+          "name": "玻纖布",
+          "businessGroupId": "electronic-materials",
+          "applications": [
+            "CCL",
+            "電子材料"
+          ]
+        },
+        {
+          "id": "electronic-materials-環氧樹脂",
+          "name": "環氧樹脂",
+          "businessGroupId": "electronic-materials",
+          "applications": [
+            "CCL",
+            "電子材料"
+          ]
+        },
+        {
+          "id": "electronic-materials-銅箔",
+          "name": "銅箔",
+          "businessGroupId": "electronic-materials",
+          "applications": [
+            "CCL",
+            "PCB"
+          ]
+        },
+        {
+          "id": "electronic-materials-ccl",
+          "name": "銅箔基板（CCL）",
+          "businessGroupId": "electronic-materials",
+          "applications": [
+            "高速運算",
+            "伺服器",
+            "網通"
+          ],
+          "specification": "高耐熱、低膨脹、低介電、無鹵／無鉛材料；應用於高階 PCB。",
+          "lifecycle": null
+        },
+        {
+          "id": "electronic-materials-印刷電路板（PCB）",
+          "name": "印刷電路板（PCB）",
+          "businessGroupId": "electronic-materials",
+          "applications": [
+            "伺服器",
+            "車用板",
+            "電子產品"
+          ]
+        },
+        {
+          "id": "chemical-乙二醇（EG）",
+          "name": "乙二醇（EG）",
+          "businessGroupId": "chemical",
+          "applications": [
+            "化工原料"
+          ]
+        },
+        {
+          "id": "chemical-雙酚 A（BPA）",
+          "name": "雙酚 A（BPA）",
+          "businessGroupId": "chemical",
+          "applications": [
+            "化工原料"
+          ]
+        },
+        {
+          "id": "chemical-可塑劑",
+          "name": "可塑劑",
+          "businessGroupId": "chemical",
+          "applications": [
+            "塑膠加工"
+          ]
+        },
+        {
+          "id": "polyester-聚酯粒／纖維／膜",
+          "name": "聚酯粒／纖維／膜",
+          "businessGroupId": "polyester",
+          "applications": [
+            "紡織",
+            "包材"
+          ]
+        },
+        {
+          "id": "plastic-products-塑膠加工品",
+          "name": "塑膠加工品",
+          "businessGroupId": "plastic-products",
+          "applications": [
+            "建材",
+            "包材",
+            "工業用途"
+          ]
+        },
+        {
+          "id": "electronic-materials-low-dielectric-glass-fiber",
+          "name": "低介電／低膨脹玻纖",
+          "businessGroupId": "electronic-materials",
+          "applications": [
+            "高階伺服器",
+            "高速交換器",
+            "高階 IC 載板"
+          ],
+          "specification": "低介電、低膨脹電子級玻纖。",
+          "generation": null,
+          "qualificationStatus": null,
+          "contributionTimeline": null,
+          "lifecycle": {
+            "stage": "MASS_PRODUCTION",
+            "asOfDate": "2026-06-09",
+            "expectedContributionPeriod": null,
+            "confidence": "DIRECT",
+            "statusNote": "年報明載因應高階伺服器、高速交換器及高階 IC 載板需求，量產低介電及低膨脹玻纖；未揭露單一產品認證與獲利數字。",
+            "sourceEvidenceIds": [
+              "https://www.npc.com.tw/npcfile/public/report/year/20260609134904006.pdf"
+            ]
+          }
+        },
+        {
+          "id": "electronic-materials-high-frequency-copper-foil",
+          "name": "高速高頻基板用銅箔",
+          "businessGroupId": "electronic-materials",
+          "applications": [
+            "高速高頻基板"
+          ],
+          "specification": "高速高頻基板用銅箔。",
+          "generation": null,
+          "qualificationStatus": null,
+          "contributionTimeline": null,
+          "lifecycle": {
+            "stage": "ROADMAP",
+            "asOfDate": "2026-06-09",
+            "expectedContributionPeriod": null,
+            "confidence": "DIRECT",
+            "statusNote": "年報列為計畫開發之新產品；未揭露送樣、認證或量產時程。",
+            "sourceEvidenceIds": [
+              "https://www.npc.com.tw/npcfile/public/report/year/20260609134904006.pdf"
+            ]
+          }
+        }
+      ],
+      "revenue": {
+        "datasets": [
+          {
+            "id": "revenue-h1-2026-external-segment",
+            "period": "2026-01-01/2026-06-30",
+            "periodType": "H1",
+            "reportingBasis": "CONSOLIDATED_EXTERNAL_CUSTOMER_REVENUE_BY_BUSINESS_GROUP",
+            "currency": "TWD",
+            "unit": "TWD_100_MILLION",
+            "total": 1522.43,
+            "reconciliation": "分類金額合計等於 1,522.43 億元；這是收入結構，不代表獲利占比。",
+            "chartEligible": true,
+            "status": "READY",
+            "items": [
+              {
+                "id": "電子材料",
+                "name": "電子材料",
+                "value": 801.98,
+                "share": 0.526776,
+                "businessGroupId": "electronic-materials"
+              },
+              {
+                "id": "塑膠原料／化工",
+                "name": "塑膠原料／化工",
+                "value": 256.99,
+                "share": 0.168803,
+                "businessGroupId": "chemical"
+              },
+              {
+                "id": "聚酯",
+                "name": "聚酯",
+                "value": 240.18,
+                "share": 0.157761,
+                "businessGroupId": "polyester"
+              },
+              {
+                "id": "塑膠產品",
+                "name": "塑膠產品",
+                "value": 193.23,
+                "share": 0.126922,
+                "businessGroupId": "plastic-products"
+              },
+              {
+                "id": "其他",
+                "name": "其他",
+                "value": 30.05,
+                "share": 0.019738,
+                "businessGroupId": null
+              }
+            ]
+          }
+        ]
+      },
+      "profit": {
+        "datasets": [
+          {
+            "id": "profit-h1-2026-segment-pretax",
+            "period": "2026-01-01/2026-06-30",
+            "periodType": "H1",
+            "reportingBasis": "CONSOLIDATED_SEGMENT_PRETAX_PROFIT_LOSS",
+            "currency": "TWD",
+            "unit": "TWD_100_MILLION",
+            "total": 468.44,
+            "reconciliation": "這是部門損益／稅前口徑，不是產品別毛利；其他部門含重要權益法／轉投資因素。",
+            "chartEligible": false,
+            "status": "PARTIAL",
+            "items": [
+              {
+                "id": "塑膠產品",
+                "name": "塑膠產品",
+                "value": 19.2,
+                "share": null,
+                "businessGroupId": "plastic-products"
+              },
+              {
+                "id": "塑膠原料／化工",
+                "name": "塑膠原料／化工",
+                "value": -14.52,
+                "share": null,
+                "businessGroupId": "chemical"
+              },
+              {
+                "id": "電子材料",
+                "name": "電子材料",
+                "value": 138.07,
+                "share": null,
+                "businessGroupId": "electronic-materials"
+              },
+              {
+                "id": "聚酯",
+                "name": "聚酯",
+                "value": 4.75,
+                "share": null,
+                "businessGroupId": "polyester"
+              },
+              {
+                "id": "其他",
+                "name": "其他",
+                "value": 400.84,
+                "share": null,
+                "businessGroupId": null
+              },
+              {
+                "id": "抵銷",
+                "name": "抵銷",
+                "value": -79.9,
+                "share": null,
+                "businessGroupId": null
+              }
+            ]
+          }
+        ]
+      },
+      "investments": {
+        "items": [
+          {
+            "id": "南亞科技",
+            "name": "南亞科技",
+            "stockCode": "2408",
+            "relationshipType": "轉投資公司",
+            "holdingPercent": 29.3,
+            "materiality": "BOTH",
+            "businessDescription": "DRAM 晶片及晶圓；影響權益法收益與半導體材料鏈曝險。",
+            "financialImpact": "管理層橋接約 43.8 億元；非完整淨利。",
+            "strategicImpact": "DRAM 晶片及晶圓；影響權益法收益與半導體材料鏈曝險。"
+          },
+          {
+            "id": "台塑石化",
+            "name": "台塑石化",
+            "stockCode": "6505",
+            "relationshipType": "轉投資公司",
+            "holdingPercent": 23.11,
+            "materiality": "BOTH",
+            "businessDescription": "石油與石化產品；影響業外收益與石化景氣曝險。",
+            "financialImpact": "管理層橋接約 35.3 億元；非完整淨利。",
+            "strategicImpact": "石油與石化產品；影響業外收益與石化景氣曝險。"
+          },
+          {
+            "id": "南亞電路板",
+            "name": "南亞電路板",
+            "stockCode": "8046",
+            "relationshipType": "轉投資公司",
+            "holdingPercent": 66.97,
+            "materiality": "STRATEGIC",
+            "businessDescription": "PCB、IC 載板；與電子材料及 PCB 應用鏈有策略關聯。",
+            "financialImpact": null,
+            "strategicImpact": "PCB、IC 載板；與電子材料及 PCB 應用鏈有策略關聯。"
+          }
+        ]
+      }
+    },
+    {
+      "id": "industry_position",
+      "title": "產業鏈與競爭位置",
+      "chains": [
+        {
+          "id": "chain-electronic-materials",
+          "name": "電子材料",
+          "companyPosition": "INTEGRATED",
+          "competitiveAdvantages": [
+            "玻纖、樹脂、銅箔、CCL 與 PCB 材料鏈布局。"
+          ],
+          "competitiveConstraints": [
+            "產品別獲利與客戶集中度未揭露。"
+          ],
+          "competitors": [
+            "台玻",
+            "富喬",
+            "聯茂",
+            "台燿"
+          ],
+          "upstream": {
+            "value": "銅、玻纖、樹脂與化學原料。",
+            "subtitle": "材料與能源成本",
+            "marketShare": null,
+            "relatedThemes": [
+              "銅箔基板CCL",
+              "玻纖布"
+            ]
+          },
+          "companyRole": {
+            "value": "玻纖絲／布、環氧樹脂、銅箔、CCL 與 PCB。",
+            "subtitle": "整合型材料供應商",
+            "marketShare": "公司整體市占未揭露",
+            "relatedThemes": [
+              "銅箔基板CCL",
+              "玻纖布"
+            ]
+          },
+          "downstream": {
+            "value": "AI／雲端、高速運算、伺服器、網通與車用板。",
+            "subtitle": "電子終端應用",
+            "marketShare": null,
+            "relatedThemes": [
+              "銅箔基板CCL"
+            ]
+          }
+        },
+        {
+          "id": "chain-chemical",
+          "name": "塑膠原料／化工",
+          "companyPosition": "UPSTREAM",
+          "competitiveAdvantages": [],
+          "competitiveConstraints": [
+            "需求、產品報價與原料成本具有景氣循環。"
+          ],
+          "competitors": [
+            "台塑",
+            "台化"
+          ],
+          "upstream": {
+            "value": "化學原料、能源、產能與地緣政治。",
+            "subtitle": "原料與能源",
+            "marketShare": null,
+            "relatedThemes": [
+              "化工原料／塑化報價"
+            ]
+          },
+          "companyRole": {
+            "value": "乙二醇、雙酚 A、可塑劑等化工原料。",
+            "subtitle": "上游材料供應",
+            "marketShare": "公司整體市占未揭露",
+            "relatedThemes": [
+              "化工原料／塑化報價"
+            ]
+          },
+          "downstream": {
+            "value": "塑膠加工與工業用途。",
+            "subtitle": "加工材料應用",
+            "marketShare": null,
+            "relatedThemes": [
+              "化工原料／塑化報價"
+            ]
+          }
+        },
+        {
+          "id": "chain-polyester",
+          "name": "聚酯",
+          "companyPosition": "UPSTREAM",
+          "competitiveAdvantages": [],
+          "competitiveConstraints": [
+            "傳統需求、產能增加與原料價格可能壓縮價差。"
+          ],
+          "competitors": [
+            "台化"
+          ],
+          "upstream": {
+            "value": "原料、能源與產能供需。",
+            "subtitle": "原料與產能",
+            "marketShare": null,
+            "relatedThemes": [
+              "化工原料／塑化報價"
+            ]
+          },
+          "companyRole": {
+            "value": "聚酯粒、聚酯纖維與聚酯膜。",
+            "subtitle": "聚酯材料供應",
+            "marketShare": "公司整體市占未揭露",
+            "relatedThemes": [
+              "化工原料／塑化報價"
+            ]
+          },
+          "downstream": {
+            "value": "紡織、包材與工業用途。",
+            "subtitle": "終端材料應用",
+            "marketShare": null,
+            "relatedThemes": [
+              "化工原料／塑化報價"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "growth_and_risks",
+      "title": "成長驅動與主要風險",
+      "investmentThemes": [
+        {
+          "themeTitle": "高階電子材料與 HPC 需求擴張",
+          "timeHorizon": "近中期",
+          "opportunity": {
+            "summary": "AI／雲端與高速運算需求延續，帶動 CCL、銅箔與玻纖布出貨、稼動率及高階產品組合改善。",
+            "metrics": [
+              "電子材料外部收入",
+              "高階產品稼動率"
+            ]
+          },
+          "risk": {
+            "summary": "若電子材料需求或報價反轉，出貨、稼動率與產品組合同步下修，可能壓低部門損益。",
+            "metrics": [
+              "電子材料部門損益",
+              "CCL／銅箔供需與報價"
+            ]
+          }
+        },
+        {
+          "themeTitle": "電子材料高階規格認證與量產",
+          "timeHorizon": "中期",
+          "opportunity": {
+            "summary": "高階規格認證與量產占比提升，將電子材料收入成長傳導至事業群稅前損益。",
+            "metrics": [
+              "高階規格認證進度",
+              "電子材料產品組合"
+            ]
+          },
+          "risk": {
+            "summary": "若高階產品認證、量產或客戶導入延後，產品組合改善無法形成獲利。",
+            "metrics": [
+              "量產與出貨進度",
+              "電子材料部門損益"
+            ]
+          }
+        },
+        {
+          "themeTitle": "化工與聚酯價差修復",
+          "timeHorizon": "景氣循環",
+          "opportunity": {
+            "summary": "原料供給、產品報價與產能調整改善，可能帶動化工與聚酯價差及部門損益修復。",
+            "metrics": [
+              "產品價差",
+              "化工／聚酯部門損益"
+            ]
+          },
+          "risk": {
+            "summary": "傳統需求疲弱或新增產能過快，將壓低產品報價與價差，侵蝕化工及聚酯獲利。",
+            "metrics": [
+              "中國新增產能",
+              "原料成本與產品報價"
+            ]
+          }
+        },
+        {
+          "themeTitle": "轉投資收益傳導",
+          "timeHorizon": "景氣循環",
+          "opportunity": {
+            "summary": "南亞科技與台塑石化獲利改善，會透過權益法收益傳導至南亞稅前及歸母獲利。",
+            "metrics": [
+              "權益法投資收益",
+              "南亞科與台塑化獲利"
+            ]
+          },
+          "risk": {
+            "summary": "轉投資收益受記憶體與石化循環影響，2026 上半年較高貢獻不宜直接年化。",
+            "metrics": [
+              "主要轉投資公司獲利",
+              "母公司稅前淨利"
+            ]
+          }
+        },
+        {
+          "themeTitle": "高值化與新材料計畫",
+          "timeHorizon": "長期規劃",
+          "opportunity": {
+            "summary": "半導體材料、醫療材料與低碳轉型若完成認證及量產，可形成新的產品收入來源。",
+            "metrics": [
+              "認證與量產公告",
+              "新產品收入"
+            ]
+          },
+          "risk": {
+            "summary": "若研發、認證或投資進度延誤，規劃中的新材料收入與獲利不會實現。",
+            "metrics": [
+              "資本支出與專案進度",
+              "新產品商業化收入"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "financial_commentary",
+      "title": "財報與法說會補充",
+      "metrics": [
+        {
+          "id": "revenue-2025-annual",
+          "label": "合併營收",
+          "value": 2599.1,
+          "unit": "TWD_100_MILLION",
+          "currency": "TWD",
+          "period": "FY2025",
+          "periodType": "ANNUAL",
+          "periodLabelType": "ANNUAL",
+          "reportingBasis": "CONSOLIDATED",
+          "type": "FACT",
+          "status": "READY"
+        },
+        {
+          "id": "pretax-2025-annual",
+          "label": "稅前淨利",
+          "value": 64.6,
+          "unit": "TWD_100_MILLION",
+          "currency": "TWD",
+          "period": "FY2025",
+          "periodType": "ANNUAL",
+          "periodLabelType": "ANNUAL",
+          "reportingBasis": "CONSOLIDATED",
+          "type": "FACT",
+          "status": "READY"
+        },
+        {
+          "id": "revenue-2026-q1",
+          "label": "合併營收",
+          "value": 685.96,
+          "unit": "TWD_100_MILLION",
+          "currency": "TWD",
+          "period": "2026Q1",
+          "periodType": "Q1",
+          "periodLabelType": "Q1",
+          "reportingBasis": "CONSOLIDATED",
+          "type": "FACT",
+          "status": "READY"
+        },
+        {
+          "id": "pretax-2026-q1",
+          "label": "稅前淨利",
+          "value": 160.8,
+          "unit": "TWD_100_MILLION",
+          "currency": "TWD",
+          "period": "2026Q1",
+          "periodType": "Q1",
+          "periodLabelType": "Q1",
+          "reportingBasis": "CONSOLIDATED",
+          "type": "FACT",
+          "status": "READY"
+        },
+        {
+          "id": "attributable-profit-2026-q1",
+          "label": "歸屬母公司淨利",
+          "value": 146.75,
+          "unit": "TWD_100_MILLION",
+          "currency": "TWD",
+          "period": "2026Q1",
+          "periodType": "Q1",
+          "periodLabelType": "Q1",
+          "reportingBasis": "CONSOLIDATED",
+          "type": "FACT",
+          "status": "READY"
+        },
+        {
+          "id": "eps-2026-q1",
+          "label": "每股盈餘",
+          "value": 1.8,
+          "unit": "TWD_PER_SHARE",
+          "currency": "TWD",
+          "period": "2026Q1",
+          "periodType": "Q1",
+          "periodLabelType": "Q1",
+          "reportingBasis": "CONSOLIDATED",
+          "type": "FACT",
+          "status": "READY"
+        },
+        {
+          "id": "revenue-2026-q2",
+          "label": "合併營收",
+          "value": 836.47,
+          "unit": "TWD_100_MILLION",
+          "currency": "TWD",
+          "period": "2026Q2",
+          "periodType": "Q2",
+          "periodLabelType": "Q2",
+          "reportingBasis": "CONSOLIDATED",
+          "type": "FACT",
+          "status": "READY"
+        },
+        {
+          "id": "pretax-2026-q2",
+          "label": "稅前淨利",
+          "value": 307.64,
+          "unit": "TWD_100_MILLION",
+          "currency": "TWD",
+          "period": "2026Q2",
+          "periodType": "Q2",
+          "periodLabelType": "Q2",
+          "reportingBasis": "CONSOLIDATED",
+          "type": "FACT",
+          "status": "READY"
+        },
+        {
+          "id": "attributable-profit-2026-q2",
+          "label": "歸屬母公司淨利",
+          "value": 274.66,
+          "unit": "TWD_100_MILLION",
+          "currency": "TWD",
+          "period": "2026Q2",
+          "periodType": "Q2",
+          "periodLabelType": "Q2",
+          "reportingBasis": "CONSOLIDATED",
+          "type": "FACT",
+          "status": "READY"
+        },
+        {
+          "id": "eps-2026-q2",
+          "label": "每股盈餘",
+          "value": 3.37,
+          "unit": "TWD_PER_SHARE",
+          "currency": "TWD",
+          "period": "2026Q2",
+          "periodType": "Q2",
+          "periodLabelType": "Q2",
+          "reportingBasis": "CONSOLIDATED",
+          "type": "FACT",
+          "status": "READY"
+        },
+        {
+          "id": "revenue-2026-h1",
+          "label": "合併營收",
+          "value": 1522.43,
+          "unit": "TWD_100_MILLION",
+          "currency": "TWD",
+          "period": "2026Q2_YTD",
+          "periodType": "ytd",
+          "periodLabelType": "ytd",
+          "reportingBasis": "CONSOLIDATED",
+          "type": "FACT",
+          "status": "READY"
+        },
+        {
+          "id": "pretax-2026-h1",
+          "label": "稅前淨利",
+          "value": 468.44,
+          "unit": "TWD_100_MILLION",
+          "currency": "TWD",
+          "period": "2026Q2_YTD",
+          "periodType": "ytd",
+          "periodLabelType": "ytd",
+          "reportingBasis": "CONSOLIDATED",
+          "type": "FACT",
+          "status": "READY"
+        },
+        {
+          "id": "eps-2026-h1",
+          "label": "累計每股盈餘",
+          "value": 5.17,
+          "unit": "TWD_PER_SHARE",
+          "currency": "TWD",
+          "period": "2026Q2_YTD",
+          "periodType": "ytd",
+          "periodLabelType": "ytd",
+          "reportingBasis": "CONSOLIDATED",
+          "type": "FACT",
+          "status": "READY"
+        },
+        {
+          "id": "equity-method-income-change-nanya-tech-q1-2026",
+          "label": "權益法投資收益增加貢獻（南亞科技）",
+          "value": 43.8,
+          "unit": "TWD_100_MILLION",
+          "currency": "TWD",
+          "period": "2026Q1",
+          "periodType": "Q1",
+          "reportingBasis": "MANAGEMENT_IR_EQUITY_METHOD_INCOME_CHANGE_QOQ",
+          "metricDefinition": "管理層橋接，不是南亞科技完整淨利。",
+          "comparisonPeriod": "2025Q4",
+          "type": "MANAGEMENT",
+          "status": "PARTIAL"
+        },
+        {
+          "id": "equity-method-income-change-formosa-petrochemical-q1-2026",
+          "label": "權益法投資收益增加貢獻（台塑石化）",
+          "value": 35.3,
+          "unit": "TWD_100_MILLION",
+          "currency": "TWD",
+          "period": "2026Q1",
+          "periodType": "Q1",
+          "reportingBasis": "MANAGEMENT_IR_EQUITY_METHOD_INCOME_CHANGE_QOQ",
+          "metricDefinition": "管理層橋接，不是台塑石化完整淨利。",
+          "comparisonPeriod": "2025Q4",
+          "type": "MANAGEMENT",
+          "status": "PARTIAL"
+        }
+      ],
+      "managementTopics": [
+        {
+          "id": "package-management-1",
+          "topic": "電子材料需求與稼動率",
+          "summary": "AI／雲端與高階電子材料需求、部分產品稼動率及供需狀況；屬管理層說明，不等同獲利保證。",
+          "statementDate": "2026-09-11",
+          "status": "MANAGEMENT"
+        },
+        {
+          "id": "package-management-2",
+          "topic": "化工與聚酯展望",
+          "summary": "受原料、產能、需求與地緣政治影響，前景仍需跟隨價差與供需驗證。",
+          "statementDate": "2026-09-11",
+          "status": "MANAGEMENT"
+        },
+        {
+          "id": "package-management-3",
+          "topic": "高值化與轉型計畫",
+          "summary": "半導體材料、醫療材料、低碳與數位轉型目前列為規劃／觀察，不視為已實現收入。",
+          "statementDate": "2026-06-09",
+          "status": "MANAGEMENT"
+        }
+      ],
+      "items": [],
+      "fullResearch": {
+        "revenueStructure": {
+          "investmentProfitDrivers": "南亞科技 43.8 億元、台塑石化 35.3 億元為管理層橋接的權益法收益增加貢獻，不是被投資公司完整淨利。",
+          "v2": {
+            "summary": "本版以目前前端六區閱讀順序重新整理 1303 南亞研究內容，保留官方年報、最新兩季財報與最近兩次法說資料；未揭露的預測 EPS、合理股價、產品別獲利與長約覆蓋率不填入推估值。"
+          }
+        }
+      }
+    },
+    {
+      "id": "sources_and_limitations",
+      "title": "研究來源與資料限制",
+      "limitations": [
+        "預測 EPS 尚未提供",
+        "合理股價未建立估值模型"
+      ],
+      "uncertainties": [],
+      "conflicts": [],
+      "gaps": [
+        {
+          "reason": "年報、最新兩季財報與最近兩次法說未提供可獨立拆分的土地開發收入、成本或毛利；此欄位非強制。"
+        },
+        {
+          "reason": "缺乏一致期間、產品、地區、製程與成本口徑的同業資料，不形成估算曲線。"
+        },
+        {
+          "reason": "未揭露長約占營收、出貨量、產能或合約金額比例。"
+        },
+        {
+          "reason": "有事業群收入與部門損益，但未揭露 CCL、PCB、玻纖布、環氧樹脂等單一產品獲利。"
+        },
+        {
+          "reason": "未取得足夠的客戶名稱、集中度或單一客戶占比資料。"
+        },
+        {
+          "reason": "官方頁可取得最近兩次簡報，但未取得逐字稿；不補寫未公開問答。"
+        },
+        {
+          "reason": "沒有可核驗的公司指引或一致市場預估，本版不填推估 EPS。"
+        },
+        {
+          "reason": "本研究包未建立估值模型，本版不填合理股價。"
+        }
+      ],
+      "sources": [
+        {
+          "type": "OFFICIAL_COMPANY_PROFILE",
+          "tier": "P2",
+          "publisher": "南亞塑膠工業股份有限公司",
+          "documentDate": "2026-07-30",
+          "url": "https://www.npc.com.tw/j2npc/zhtw/CompanyProfile.jsp",
+          "id": "official-1"
+        },
+        {
+          "type": "OFFICIAL_ANNUAL_REPORT",
+          "tier": "P2",
+          "publisher": "南亞塑膠工業股份有限公司",
+          "documentDate": "2026-06-09",
+          "url": "https://www.npc.com.tw/npcfile/public/report/year/20260609134904006.pdf",
+          "id": "official-2"
+        },
+        {
+          "type": "OFFICIAL_Q2_FINANCIAL_REPORT",
+          "tier": "P2",
+          "publisher": "南亞塑膠工業股份有限公司",
+          "documentDate": "2026-08-14",
+          "url": "https://www.npc.com.tw/npcfile/public/report/finreport/20260814172944001.pdf",
+          "id": "official-3"
+        },
+        {
+          "type": "OFFICIAL_Q1_FINANCIAL_REPORT",
+          "tier": "P2",
+          "publisher": "南亞塑膠工業股份有限公司",
+          "documentDate": "2026-05-20",
+          "url": "https://www.npc.com.tw/npcfile/public/report/finreport/20260520103455482.pdf",
+          "id": "official-4"
+        },
+        {
+          "type": "OFFICIAL_IR_CONFERENCE",
+          "tier": "P2",
+          "publisher": "南亞塑膠工業股份有限公司",
+          "documentDate": "2026-09-11",
+          "url": "https://www.npc.com.tw/npcfile/public/report/premat/20260910134353986.pdf",
+          "id": "official-5"
+        },
+        {
+          "type": "OFFICIAL_IR_CONFERENCE",
+          "tier": "P2",
+          "publisher": "南亞塑膠工業股份有限公司",
+          "documentDate": "2026-09-04",
+          "url": "https://www.npc.com.tw/npcfile/public/report/premat/20260910134527482.pdf",
+          "id": "official-6"
+        },
+        {
+          "type": "OFFICIAL_MONTHLY_REVENUE",
+          "tier": "P2",
+          "publisher": "南亞塑膠工業股份有限公司",
+          "documentDate": "2026-09-09",
+          "url": "https://www.npc.com.tw/j2npc/zhtw/investor/Monthly%20Revenue",
+          "id": "official-7"
+        },
+        {
+          "type": "OFFICIAL_PRODUCT_CATALOG",
+          "tier": "P2",
+          "publisher": "南亞塑膠工業股份有限公司",
+          "documentDate": "2026-08-10",
+          "url": "https://www.npc.com.tw/j2npc/zhtw/prodindex",
+          "id": "official-8"
+        },
+        {
+          "type": "OFFICIAL_PRODUCT_TECHNICAL_PAGE",
+          "tier": "P2",
+          "publisher": "南亞塑膠工業股份有限公司",
+          "documentDate": null,
+          "url": "https://ccl.npc.com.tw/ccl/zh_TW/Index.do",
+          "id": "official-9"
+        },
+        {
+          "type": "OFFICIAL_INVESTMENT_PORTFOLIO",
+          "tier": "P2",
+          "publisher": "南亞塑膠工業股份有限公司",
+          "documentDate": "2026-07-30",
+          "url": "https://www.npc.com.tw/j2npc/zhtw/Investment.jsp",
+          "id": "official-10"
+        }
+      ]
+    }
+  ]
+}

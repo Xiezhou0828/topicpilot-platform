@@ -1,7 +1,7 @@
-import rawSnapshotJson from "./web_snapshot.json";
 import type { RawSnapshot, RawStock, RawTopic } from "./types";
 import type { components } from "./generated-api";
 import type { LifecycleAvailability } from "./topic-lifecycle-contract";
+import { readPublicBrowserData } from "./public-browser-data";
 import { getPreviewTopicIdentities, getPreviewTopicIdentity, getPreviewTopicRotation, groupNameLabel, PREVIEW_LABEL, readableFreshness, readableTopicState, topicNameLabel, type TopicDirection, type TopicRotationEvent } from "./topic-preview";
 
 export type TopicSource = "api" | "synthetic-snapshot" | "unavailable";
@@ -533,7 +533,7 @@ function rawTopicSummary(topic: RawTopic): TopicSummary | null {
 }
 
 function snapshot(): RawSnapshot {
-  return rawSnapshotJson as unknown as RawSnapshot;
+  return {};
 }
 
 function syntheticTopics(): TopicSummary[] {
@@ -614,19 +614,86 @@ function syntheticDetail(slug: string): TopicDetail | null {
   };
 }
 
-async function request<T>(path: string): Promise<TopicResource<T>> {
+type TopicReadOptions<T> = {
+  signal?: AbortSignal;
+  refresh?: boolean;
+  onUpdate?: (value: T) => void;
+};
+
+class TopicHttpError extends Error {
+  readonly status: number;
+
+  constructor(status: number) {
+    super(String(status));
+    this.status = status;
+  }
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return value !== null && typeof value === "object" && !Array.isArray(value);
+}
+
+function validateTopicList<T>(value: unknown, validateItem: (item: unknown) => void): T {
+  if (!isRecord(value) || !Array.isArray(value.items)) {
+    throw new TypeError("Invalid topic list response");
+  }
+  for (const item of value.items) validateItem(item);
+  return value as unknown as T;
+}
+
+function validateCatalog(value: unknown): TopicCatalogPage {
+  return validateTopicList(value, (item) => {
+    if (!isRecord(item) || typeof item.slug !== "string" || typeof item.name !== "string"
+      || (item.kind !== "PARENT" && item.kind !== "LEAF")) {
+      throw new TypeError("Invalid topic catalog identity");
+    }
+    summaryFromCatalog(item as TopicCatalogNode, null);
+  });
+}
+
+type TopicStatePage = { items: ApiTopicSummary[] };
+
+function validateTopicStates(value: unknown): TopicStatePage {
+  return validateTopicList(value, (item) => {
+    if (!isRecord(item) || typeof item.slug !== "string") {
+      throw new TypeError("Invalid formal topic state");
+    }
+    leafStateFromApi(item as ApiTopicSummary);
+  });
+}
+
+async function request<T>(
+  path: string,
+  read?: TopicReadOptions<T> & { validate: (body: unknown) => T },
+): Promise<TopicResource<T>> {
   const base = apiBaseUrl();
   if (!base) {
     return { source: "unavailable", data: null, error: "尚未設定 FastAPI API origin。" };
   }
-  try {
-    const response = await fetch(`${base}${path}`, { cache: "no-store" });
-    if (!response.ok) {
-      return { source: "unavailable", data: null, error: `FastAPI 回應 ${response.status}。` };
+  const url = `${base}${path}`;
+  async function load(signal?: AbortSignal): Promise<T> {
+    const response = await fetch(url, read
+      ? { cache: "no-store", credentials: "omit", signal }
+      : { cache: "no-store" });
+    if (read ? response.status !== 200 : !response.ok) {
+      throw new TopicHttpError(response.status);
     }
-    return { source: "api", data: await response.json() as T, error: null };
-  } catch {
-    return { source: "unavailable", data: null, error: "FastAPI 目前無法連線。" };
+    const body: unknown = await response.json();
+    return read ? read.validate(body) : body as T;
+  }
+  try {
+    const data = read
+      ? await readPublicBrowserData({ ...read, key: `topic-api:public:${url}`, load })
+      : await load();
+    return { source: "api", data, error: null };
+  } catch (error) {
+    return {
+      source: "unavailable",
+      data: null,
+      error: error instanceof TopicHttpError
+        ? `FastAPI 回應 ${error.status}。`
+        : "FastAPI 目前無法連線。",
+    };
   }
 }
 
@@ -679,7 +746,9 @@ function detailFromCatalog(catalog: TopicCatalogNode, state: ApiTopicDetail | nu
   };
 }
 
-export async function fetchTopics(): Promise<TopicResource<TopicSummary[]>> {
+export async function fetchTopics(
+  options: TopicReadOptions<TopicResource<TopicSummary[]>> = {},
+): Promise<TopicResource<TopicSummary[]>> {
   const base = apiBaseUrl();
   if (!base) {
     const data = topicPreviewEnabled() ? syntheticTopics() : [];
@@ -687,10 +756,39 @@ export async function fetchTopics(): Promise<TopicResource<TopicSummary[]>> {
       ? { source: "synthetic-snapshot", data, error: null }
       : { source: "unavailable", data: null, error: "尚未設定正式 FastAPI API origin；production 不使用 Preview 題材清單替代。" };
   }
+  let latestCatalog: TopicResource<TopicCatalogPage> | undefined;
+  let latestState: TopicResource<TopicStatePage> | undefined;
+  function publishUpdate() {
+    if (latestCatalog && latestState && !options.signal?.aborted) {
+      options.onUpdate?.(topicListResult(latestCatalog, latestState));
+    }
+  }
+  const { refresh, signal, onUpdate } = options;
   const [catalogResult, stateResult] = await Promise.all([
-    request<TopicCatalogPage>("/api/v2/topic-catalog?limit=500&offset=0"),
-    request<{ items: ApiTopicSummary[] }>("/api/v2/topics?limit=500&offset=0"),
+    request("/api/v2/topic-catalog?limit=500&offset=0", {
+      validate: validateCatalog, refresh, signal,
+      onUpdate: onUpdate ? (data) => {
+        latestCatalog = { source: "api", data, error: null };
+        publishUpdate();
+      } : undefined,
+    }),
+    request("/api/v2/topics?limit=500&offset=0", {
+      validate: validateTopicStates, refresh, signal,
+      onUpdate: onUpdate ? (data) => {
+        latestState = { source: "api", data, error: null };
+        publishUpdate();
+      } : undefined,
+    }),
   ]);
+  latestCatalog ??= catalogResult;
+  latestState ??= stateResult;
+  return topicListResult(latestCatalog, latestState);
+}
+
+function topicListResult(
+  catalogResult: TopicResource<TopicCatalogPage>,
+  stateResult: TopicResource<TopicStatePage>,
+): TopicResource<TopicSummary[]> {
   if (catalogResult.source !== "api" || !catalogResult.data) {
     return { source: "unavailable", data: null, error: catalogResult.error ?? "Topic Catalog identity read model is unavailable." };
   }

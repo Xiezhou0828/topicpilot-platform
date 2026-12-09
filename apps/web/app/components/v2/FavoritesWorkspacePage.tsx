@@ -10,6 +10,7 @@ import { useSnapshot } from "../../lib/snapshot-store";
 import type { StockView } from "../../lib/types";
 import { AppShell, Card, EmptyState, PageContainer } from "./V2Foundation";
 import { StockEncyclopediaDrawer, type StockDrawerItem } from "./StockEncyclopediaDrawer";
+import { projectStockSidebarResearch } from "../../lib/stock-sidebar-research";
 
 type Tab = "topics" | "stocks";
 type SavedStock = StockDrawerItem & { mainTopicRole: string | null; updateMode: string; source: "api" | "preview" | "missing" };
@@ -20,7 +21,7 @@ const directionLabel = (value: string | null) => value === "up" ? "持續轉強"
 
 function formalStock(item: StockApiItem): SavedStock {
   const primary = item.topicRelations[0] ?? null;
-  return { code: item.code, name: item.name ?? item.code, price: item.price, changePct: item.changePct, dataFreshness: item.dataFreshness, updatedAt: item.retrievedAt, topics: item.topicRelations.map((topic) => ({ name: topic.topicName, role: topic.topicRole })), mainTopic: item.mainTopic, mainTopicRole: primary?.topicRole ?? null, updateMode: item.updateMode, source: "api" };
+  return { code: item.code, name: item.name ?? item.code, market: item.market, exchange: item.exchange, listing: item.listing, price: item.price, changePct: item.changePct, dataFreshness: item.dataFreshness, updatedAt: item.retrievedAt, summary: item.summary, topics: item.topicRelations.map((topic) => ({ name: topic.topicName, slug: topic.topicSlug, role: topic.topicRole })), mainTopic: item.mainTopic, mainTopicRole: primary?.topicRole ?? null, research: projectStockSidebarResearch(item), updateMode: item.updateMode, source: "api" };
 }
 
 function previewStock(item: StockView): SavedStock {

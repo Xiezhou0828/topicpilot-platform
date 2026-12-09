@@ -2,10 +2,11 @@ import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { test } from "node:test";
 
-const [api, panel, drawer, topic, css] = await Promise.all([
+const [api, panel, drawer, detail, topic, css] = await Promise.all([
   readFile(new URL("../app/lib/stock-api.ts", import.meta.url), "utf8"),
   readFile(new URL("../app/components/v2/StockPriceHistoryPanel.tsx", import.meta.url), "utf8"),
   readFile(new URL("../app/components/v2/StockEncyclopediaDrawer.tsx", import.meta.url), "utf8"),
+  readFile(new URL("../app/components/v2/StockDetailPage.tsx", import.meta.url), "utf8"),
   readFile(new URL("../app/components/v2/TopicDetailPage.tsx", import.meta.url), "utf8"),
   readFile(new URL("../app/globals.css", import.meta.url), "utf8"),
 ]);
@@ -42,15 +43,14 @@ test("history loading is stale-safe and API errors do not fall back", () => {
   assert.doesNotMatch(`${historyClient}\n${panel}`, /fetchFormalStock\(|\/api\/v1\//);
 });
 
-test("history is mounted additively in the shared Drawer and protects existing surfaces", () => {
-  assert.match(drawer, /StockPriceHistoryPanel/);
-  assert.match(drawer, /symbol=\{displayStock\.code\}/);
-  assert.match(drawer, /market=\{displayStock\.market\}/);
-  assert.match(drawer, /isPreview=\{displayStock\.isPreview === true\}/);
+test("history remains secondary and the primary Detail surface stays evidence-first", () => {
+  assert.doesNotMatch(drawer, /StockPriceHistoryPanel/);
   assert.match(drawer, /presentation/);
   assert.match(drawer, /FavoriteStar/);
+  assert.doesNotMatch(detail, /StockPriceHistoryPanel|K-line|K線/i);
+  assert.match(detail, /技術分析/);
   assert.match(topic, /href=\{`\/stocks\/\$\{member\.code\}`\}/);
-  assert.match(topic, /正式成分與關聯股票/);
+  assert.match(topic, /題材成分/);
   for (const className of ["tp-stock-encyclopedia-drawer--push", "tp-stock-encyclopedia-drawer--inline", "tp-stock-history-table"]) {
     assert.match(css, new RegExp(className.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")));
   }
