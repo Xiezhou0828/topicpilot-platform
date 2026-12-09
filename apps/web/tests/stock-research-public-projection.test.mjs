@@ -15,14 +15,14 @@ const readApp = (file) => readFileSync(join(appRoot, file), "utf8");
 
 function loadAppFile(file, resolve = () => undefined) {
   const require = createRequire(join(appRoot, file));
-  const module = { exports: {} };
+  const loaded = { exports: {} };
   const js = ts.transpileModule(readApp(file), {
     compilerOptions: {
       module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022, esModuleInterop: true, jsx: ts.JsxEmit.ReactJSX,
     },
   }).outputText;
-  runInNewContext(js, { module, exports: module.exports, require: (name) => resolve(name) ?? require(name) }, { filename: file });
-  return module.exports;
+  runInNewContext(js, { module: loaded, exports: loaded.exports, require: (name) => resolve(name) ?? require(name) }, { filename: file });
+  return loaded.exports;
 }
 
 const research = loadAppFile("app/lib/stock-research-preview.ts");
