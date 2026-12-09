@@ -1,4 +1,5 @@
 import type { StockApiItem } from "./stock-api";
+import { selectStockQuote } from "./stock-eod-presenter.mjs";
 import { getPreviewStockResearch } from "./stock-research-preview";
 import { getPreviewStockTopicStories, type TopicStoryView } from "./stock-topic-evidence-preview";
 
@@ -70,7 +71,8 @@ function topicSort(left: StockSidebarFormalTopic, right: StockSidebarFormalTopic
   return left.topicId.localeCompare(right.topicId, "en", { numeric: true });
 }
 
-export function projectStockSidebarResearch(stock: Pick<StockApiItem, "code" | "name" | "market" | "summary" | "price" | "changePct" | "eod" | "topicRelations">): StockSidebarResearchView {
+export function projectStockSidebarResearch(stock: Pick<StockApiItem, "code" | "name" | "market" | "summary" | "price" | "changePct" | "eod" | "topicRelations" | "updateMode">): StockSidebarResearchView {
+  const quote = selectStockQuote(stock);
   const research = getPreviewStockResearch(stock.code);
   const stories = getPreviewStockTopicStories(stock.code)?.stories ?? [];
   const storiesByName = new Map(stories.map((story, index) => [story.canonicalTopicName, { story, index }]));
@@ -99,10 +101,10 @@ export function projectStockSidebarResearch(stock: Pick<StockApiItem, "code" | "
     companyName: stock.name ?? stock.code,
     market: stock.market ?? null,
     quote: {
-      price: stock.eod?.close ?? stock.price ?? null,
-      changePercent: stock.eod?.changePct ?? stock.changePct ?? null,
-      tradingDate: stock.eod?.tradingDate ?? null,
-      status: stock.eod?.dataStatus ?? "UNAVAILABLE",
+      price: quote.price,
+      changePercent: quote.changePct,
+      tradingDate: quote.source === "EOD_SOURCE" ? stock.eod?.tradingDate ?? null : null,
+      status: quote.dataStatus,
     },
     companyIntro: {
       text: publishedResearch ? research?.summary ?? null : formalSummary,

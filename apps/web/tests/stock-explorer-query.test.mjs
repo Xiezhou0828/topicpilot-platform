@@ -31,6 +31,12 @@ test("Stock Home search and legitimate filters are bounded to the existing read 
   assert.match(client, /if \(query\.topic\) params\.topic = query\.topic/);
 });
 
+test("market selector keeps both supported markets through empty or filtered results", () => {
+  assert.match(client, /STOCK_LIST_MARKETS = \["TPE", "TWO"\] as const/);
+  assert.match(page, /<select value={market}[^\n]+STOCK_LIST_MARKETS\.map/);
+  assert.match(client, /normalized === "TWO" \|\| normalized === "TPEX"/);
+});
+
 test("Preview is explicit and never replaces a configured formal API failure", () => {
   assert.match(client, /source: "synthetic-snapshot"/);
   assert.match(page, /const previewMode = resource\?\.source !== "api"/);

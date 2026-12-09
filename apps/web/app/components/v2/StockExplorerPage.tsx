@@ -2,7 +2,8 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { AppShell, Card, EmptyState, FavoriteStar, PageContainer } from "./V2Foundation";
-import { fetchFormalStocks, getFormalApiBaseUrl, listingLabel, marketLabel, type StockApiItem, type StockApiResource, type StockListQuery } from "../../lib/stock-api";
+import { STOCK_LIST_MARKETS, fetchFormalStocks, getFormalApiBaseUrl, listingLabel, marketLabel, type StockApiItem, type StockApiResource, type StockListQuery } from "../../lib/stock-api";
+import { selectStockQuote } from "../../lib/stock-eod-presenter.mjs";
 import { fetchTopics, type TopicResource, type TopicSummary } from "../../lib/topic-api";
 import { useFavoritesState } from "../FavoriteButton";
 import { useSnapshot } from "../../lib/snapshot-store";
@@ -49,25 +50,27 @@ function initials(name: string, code: string): string {
 }
 
 function fromFormal(item: StockApiItem): ExplorerRow {
+  const quote = selectStockQuote(item);
+  const eod = quote.source === "EOD_SOURCE" ? item.eod : null;
   return {
     code: item.code,
     name: item.name ?? item.code,
     market: item.market,
     listing: item.listing,
     exchange: item.exchange,
-    price: item.eod?.close ?? item.price,
-    changePct: item.eod?.changePct ?? item.changePct,
-    high: item.eod?.high ?? null,
-    low: item.eod?.low ?? null,
-    previousClose: item.eod?.previousClose ?? null,
-    volume: item.eod?.volume ?? item.volume,
-    turnover: item.eod?.turnover ?? null,
+    price: quote.price,
+    changePct: quote.changePct,
+    high: eod?.high ?? null,
+    low: eod?.low ?? null,
+    previousClose: eod?.previousClose ?? null,
+    volume: quote.volume,
+    turnover: eod?.turnover ?? null,
     ma20: item.technicalEvidence?.ma20 ?? null,
     ma60: item.technicalEvidence?.ma60 ?? null,
     summary: item.summary,
     dataFreshness: item.dataFreshness,
-    dataDate: item.eod?.tradingDate ?? item.retrievedAt,
-    updatedAt: item.eod?.retrievedAt ?? item.retrievedAt,
+    dataDate: eod?.tradingDate ?? item.retrievedAt,
+    updatedAt: eod?.retrievedAt ?? item.retrievedAt,
     topics: (item.topicRelations ?? []).map((relation) => ({ slug: relation.topicSlug, name: relation.topicName, role: relation.topicRole })),
     mainTopic: item.mainTopic,
     research: projectStockSidebarResearch(item),
@@ -216,12 +219,8 @@ export default function StockExplorerPage() {
     }).sort(compareCode);
   }, [baseRows, favoriteOnly, isFavorite, market, search, topic]);
 
-  const formalAvailable = resource?.source === "api";
   const previewMode = resource?.source !== "api";
   const topicOptions = topicResource?.source === "api" ? (topicResource.data ?? []).filter((item) => item.kind === "LEAF") : [];
-  const marketOptions = formalAvailable
-    ? Array.from(new Set(baseRows.map((row) => row.market).filter((item): item is string => Boolean(item)))).sort()
-    : [];
   const universeTotal = resource?.source === "api" && Number.isFinite(resource.universe.total)
     ? resource.universe.total
     : baseRows.length;
@@ -242,7 +241,7 @@ export default function StockExplorerPage() {
         <div className="tp-stock-browse-meta"><span aria-live="polite">{stockCountLabel}</span><span>依代號排序</span></div>
         <Card className="tp-stock-universe-toolbar">
           <label className="tp-stock-universe-search"><span>搜尋</span><input type="search" value={searchInput} onChange={(event) => setSearchInput(event.target.value)} placeholder="搜尋股票名稱或代號" aria-label="搜尋股票名稱或代號" /></label>
-          <label><span>市場</span><select value={market} onChange={(event) => setMarket(event.target.value)} disabled={previewMode}><option value="all">全部市場</option>{marketOptions.map((item) => <option value={item} key={item}>{marketLabel(item) ?? item}</option>)}</select></label>
+          <label><span>市場</span><select value={market} onChange={(event) => setMarket(event.target.value)} disabled={previewMode}><option value="all">全部市場</option>{STOCK_LIST_MARKETS.map((item) => <option value={item} key={item}>{marketLabel(item) ?? item}</option>)}</select></label>
           <label><span>題材</span><select value={topic} onChange={(event) => setTopic(event.target.value)} disabled={previewMode || topicResource?.source !== "api"}><option value="">全部題材</option>{topicOptions.map((item) => <option value={item.slug} key={item.slug}>{item.name}</option>)}</select></label>
           <button type="button" className={`tp-stock-collection-toggle ${favoriteOnly ? "is-active" : ""}`} aria-pressed={favoriteOnly} onClick={() => setFavoriteOnly((value) => !value)}>☆ 我的收藏</button>
         </Card>

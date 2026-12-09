@@ -1,6 +1,8 @@
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { test } from "node:test";
+import { runInNewContext } from "node:vm";
+import ts from "typescript";
 
 const read = (path) => readFile(new URL(`../${path}`, import.meta.url), "utf8");
 const [api, detail, cards, css] = await Promise.all([
@@ -40,4 +42,23 @@ test("Stock Detail passes financial readout into the company-first research view
   assert.match(css, /Section 05: financial facts/);
   assert.match(css, /tp-company-research-financial-list-item/);
   assert.match(css, /grid-template-columns:repeat\(3,minmax\(0,1fr\)\)/);
+});
+
+
+test("PASS financial metrics distinguish missing values from reported zero", () => {
+  const tree = ts.createSourceFile("StockResearchCards.tsx", cards, ts.ScriptTarget.ESNext, true, ts.ScriptKind.TSX);
+  const names = new Set(["formatApiAmount", "apiFinancialMetrics"]);
+  const declarations = tree.statements.filter((node) => ts.isFunctionDeclaration(node) && names.has(node.name?.text));
+  assert.equal(declarations.length, names.size);
+  const script = ts.transpileModule(declarations.map((node) => node.getText(tree)).join("\n"), {
+    compilerOptions: { target: ts.ScriptTarget.ES2022 },
+  }).outputText;
+  const project = runInNewContext(script + "\napiFinancialMetrics;", {
+    API_METRIC_LABELS: {}, apiStatementLabel: () => "Income statement", formatPeriod: (period) => period,
+  });
+  const projectValues = (values) => Array.from(project({ summary: { metrics: values.map((value, i) => ({
+    metric: "revenue", unit: "BASE_CURRENCY", currency: "TWD", statement: "income_statement",
+    validation_status: "PASS", period_label: String(i), value,
+  })) } }).metrics, (metric) => metric.value);
+  assert.deepEqual(projectValues([null, "", "   ", "\t", "invalid", 0, "0", "100000000"]), [0, 0, 1]);
 });

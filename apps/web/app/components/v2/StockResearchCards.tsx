@@ -90,6 +90,7 @@ function formatAmount(value: number | null | undefined, unit?: string | null, cu
 }
 
 function formatApiAmount(value: string | number | null, unit: string, currency: string | null): { value: number; unit: string; currency: string | null } | null {
+  if (value === null || (typeof value === "string" && value.trim() === "")) return null;
   const numeric = typeof value === "number" ? value : Number(value);
   if (!Number.isFinite(numeric)) return null;
   if (unit === "BASE_CURRENCY" && currency === "TWD") return { value: numeric / 100_000_000, unit: "TWD_100_MILLION", currency };

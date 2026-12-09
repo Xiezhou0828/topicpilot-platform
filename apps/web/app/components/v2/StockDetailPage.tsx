@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
 import { AppShell, Card, EmptyState, FavoriteStar, PageContainer, RoleChip } from "./V2Foundation";
 import { fetchFormalStock, fetchFormalStockTechnical, listingLabel, marketLabel, topicRoleLabel, type StockApiItem, type StockTechnicalPublicationRead } from "../../lib/stock-api";
+import { selectStockQuote } from "../../lib/stock-eod-presenter.mjs";
 import { useFavoritesState } from "../FavoriteButton";
 import { useSnapshot } from "../../lib/snapshot-store";
 import type { StockView } from "../../lib/types";
@@ -166,7 +167,6 @@ export default function StockDetailPage({ code }: { code: string }) {
     window.history.replaceState({}, "", url);
   };
 
-  const eod = formal?.eod ?? null;
   const currentTechnical = technicalCode === code ? technical : null;
   const currentTechnicalError = technicalCode === code ? technicalError : null;
   const formalTopicRelations = displayedTopicRelations;
@@ -193,9 +193,10 @@ export default function StockDetailPage({ code }: { code: string }) {
     return <AppShell currentPath="/stocks"><PageContainer title="股票圖鑑"><Card><EmptyState title="個股資料暫時無法載入" description="資料連線或內容驗證目前異常，請稍後再試。" /></Card></PageContainer></AppShell>;
   }
 
-  const quotePrice = formal ? (eod?.close ?? formal.price) : null;
-  const quoteChange = formal ? (eod?.changePct ?? formal.changePct) : null;
-  const quoteDate = eod?.tradingDate ?? formal?.retrievedAt ?? null;
+  const quote = formal ? selectStockQuote(formal) : null;
+  const quotePrice = quote?.price ?? null;
+  const quoteChange = quote?.changePct ?? null;
+  const quoteDate = quote?.source === "EOD_SOURCE" ? formal?.eod?.tradingDate ?? null : null;
   const favorite = isFavorite(code, formal?.market ?? null);
   const listing = listingLabel(formal?.listing) ?? marketLabel(formal?.market);
 

@@ -44,11 +44,13 @@ export function listingLabel(value: string | null | undefined): string | null {
   return value;
 }
 
+export const STOCK_LIST_MARKETS = ["TPE", "TWO"] as const;
+
 export function marketLabel(value: string | null | undefined): string | null {
   if (!value) return null;
   const normalized = value.trim().toUpperCase().replace(/[_-]+/g, " ");
   if (normalized === "TWSE" || normalized === "TSE" || normalized === "TPE") return "上市";
-  if (normalized === "TPEX" || normalized === "OTC") return "上櫃";
+  if (normalized === "TWO" || normalized === "TPEX" || normalized === "OTC") return "上櫃";
   return value;
 }
 

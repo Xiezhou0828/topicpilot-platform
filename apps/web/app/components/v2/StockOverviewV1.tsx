@@ -6,9 +6,9 @@ import {
   fetchFormalStockHistory,
   type StockApiItem,
   type StockHistoryPoint,
-  type StockHistoryRead,
 } from "../../lib/stock-api";
 import type { StockTechnicalPublicationRead } from "../../lib/stock-api";
+import { readStockOverviewHistory, type StockOverviewHistory } from "../../lib/stock-overview-history";
 import type { StockView } from "../../lib/types";
 import { getOperatingMatrix, type CompanyResearchViewV2 } from "../../lib/stock-research-preview";
 
@@ -36,7 +36,7 @@ type StockOverviewV1Props = {
 
 type HistoryState = {
   status: HistoryStatus;
-  data: StockHistoryRead | null;
+  data: StockOverviewHistory | null;
   error: string | null;
 };
 
@@ -96,8 +96,8 @@ function translateReason(value: string | null | undefined): string {
   return value;
 }
 
-function historyStatus(data: StockHistoryRead): HistoryStatus {
-  return data.items.some((item) => item.close !== null) && data.coverageState !== "EMPTY" ? "AVAILABLE" : "EMPTY";
+function historyStatus(data: StockOverviewHistory): HistoryStatus {
+  return data.items.some((item) => item.close !== null) ? "AVAILABLE" : "EMPTY";
 }
 
 function useHistoryData(symbol: string, market: string | null): HistoryState {
@@ -106,21 +106,12 @@ function useHistoryData(symbol: string, market: string | null): HistoryState {
   useEffect(() => {
     let active = true;
     const controller = new AbortController();
-    const today = new Date();
-    const from = new Date(today);
-    from.setUTCFullYear(from.getUTCFullYear() - 1);
-    void fetchFormalStockHistory(symbol, {
-      market,
-      from: from.toISOString().slice(0, 10),
-      to: today.toISOString().slice(0, 10),
-      limit: 200,
-      signal: controller.signal,
-    }).then((result) => {
+    void readStockOverviewHistory(fetchFormalStockHistory, symbol, market, controller.signal).then((result) => {
       if (!active) return;
-      if (result.source === "api" && result.data) {
+      if (result.source === "api") {
         setState({ status: historyStatus(result.data), data: result.data, error: null });
       } else {
-        setState({ status: result.state ?? "ERROR", data: null, error: result.error });
+        setState({ status: result.state, data: null, error: result.error });
       }
     });
     return () => {
@@ -141,7 +132,7 @@ function distinctTradingDays(items: StockHistoryPoint[]): StockHistoryPoint[] {
   return [...byDate.values()].sort((left, right) => left.tradingDate.localeCompare(right.tradingDate));
 }
 
-function periodItems(data: StockHistoryRead | null, period: Period): StockHistoryPoint[] {
+function periodItems(data: StockOverviewHistory | null, period: Period): StockHistoryPoint[] {
   if (!data) return [];
   const points = distinctTradingDays(data.items);
   const config = PERIODS.find((item) => item.id === period) ?? PERIODS[1];
@@ -419,7 +410,7 @@ function PriceChart({ symbol, historyState }: { symbol: string; historyState: Hi
         <div className="tp-overview-v1-chart-labels"><span>{formatDate(points[0]?.tradingDate)}</span><span>{formatDate(points.at(-1)?.tradingDate)}</span></div>
         {selected ? <div className="tp-overview-v1-tooltip" data-tooltip-date={selected.tradingDate}><span>{formatDate(selected.tradingDate)}</span><strong>{formatNumber(selected.close)}</strong><small>收盤價</small></div> : null}
       </div>
-      <div className="tp-overview-v1-chart-meta"><span>已回傳 {points.length} 個實際交易日</span><span>原始收盤價，未套用除權息調整</span>{showMa20 ? <span>正式 MA20 歷史序列尚未發布，未繪製均線</span> : null}{state.data?.hasMore ? <span>結果受端點上限限制</span> : null}</div>
+      <div className="tp-overview-v1-chart-meta"><span>已回傳 {points.length} 個實際交易日</span><span>原始收盤價，未套用除權息調整</span>{showMa20 ? <span>正式 MA20 歷史序列尚未發布，未繪製均線</span> : null}</div>
     </> : null}
   </section>;
 }

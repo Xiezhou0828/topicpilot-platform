@@ -1,6 +1,16 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { readPublicBrowserData } from "../app/lib/public-browser-data.ts";
+import { readFile } from "node:fs/promises";
+import ts from "typescript";
+
+// CI Node does not load .ts imports by default. Exercise the actual source via our locked compiler.
+const source = await readFile(new URL("../app/lib/public-browser-data.ts", import.meta.url), "utf8");
+const { outputText } = ts.transpileModule(source, {
+  compilerOptions: { module: ts.ModuleKind.ESNext, target: ts.ScriptTarget.ES2022 },
+});
+const { readPublicBrowserData } = await import(
+  `data:text/javascript;base64,${Buffer.from(outputText).toString("base64")}`
+);
 
 function deferred() {
   let resolve;

@@ -4,6 +4,7 @@ import Link from "next/link";
 import { X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { fetchFormalStock, listingLabel, marketLabel, type StockApiItem } from "../../lib/stock-api";
+import { selectStockQuote } from "../../lib/stock-eod-presenter.mjs";
 import { projectStockSidebarResearch, type StockSidebarFormalTopic, type StockSidebarResearchView } from "../../lib/stock-sidebar-research";
 import { useFavoritesState } from "../FavoriteButton";
 import { FavoriteStar } from "./V2Foundation";
@@ -42,6 +43,8 @@ function percent(value: number | null | undefined): string {
 }
 
 function normalizeFormal(base: StockDrawerItem, detail: StockApiItem): StockDrawerItem {
+  const quote = selectStockQuote(detail);
+  const eod = quote.source === "EOD_SOURCE" ? detail.eod : null;
   return {
     ...base,
     code: detail.code,
@@ -49,16 +52,16 @@ function normalizeFormal(base: StockDrawerItem, detail: StockApiItem): StockDraw
     market: detail.market,
     exchange: detail.exchange,
     listing: detail.listing,
-    price: detail.eod?.close ?? detail.price,
-    changePct: detail.eod?.changePct ?? detail.changePct,
-    high: detail.eod?.high ?? null,
-    low: detail.eod?.low ?? null,
-    previousClose: detail.eod?.previousClose ?? null,
-    volume: detail.eod?.volume ?? detail.volume,
+    price: quote.price,
+    changePct: quote.changePct,
+    high: eod?.high ?? null,
+    low: eod?.low ?? null,
+    previousClose: eod?.previousClose ?? null,
+    volume: quote.volume,
     summary: detail.summary,
     dataFreshness: detail.dataFreshness,
-    updatedAt: detail.eod?.retrievedAt ?? detail.retrievedAt,
-    dataDate: detail.eod?.tradingDate ?? detail.retrievedAt,
+    updatedAt: eod?.retrievedAt ?? detail.retrievedAt,
+    dataDate: eod?.tradingDate ?? detail.retrievedAt,
     topics: (detail.topicRelations ?? []).map((relation) => ({ name: relation.topicName, slug: relation.topicSlug, role: relation.topicRole })),
     mainTopic: detail.mainTopic,
     research: projectStockSidebarResearch(detail),

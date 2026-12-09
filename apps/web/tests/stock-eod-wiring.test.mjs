@@ -48,6 +48,15 @@ test("formal EOD quote uses backend EOD fields and preserves null turnover", () 
   });
 });
 
+test("suppressed EOD prices never fall back to raw stock values", () => {
+  for (const dataStatus of ["NO_TRADE", "SOURCE_CONFLICT"]) {
+    const suppressed = { ...eod, dataStatus, close: null, change: null, changePct: null, volume: null };
+    assert.deepEqual(selectStockQuote({ eod: suppressed, price: 123, changePct: 12, volume: 999, updateMode: "POST_CLOSE" }), {
+      source: "EOD_SOURCE", price: null, change: null, changePct: null, volume: null, dataStatus,
+    });
+  }
+});
+
 test("intraday quote stays separate from completed-session EOD", () => {
   assert.deepEqual(selectStockQuote({
     price: 102.25,
@@ -109,7 +118,9 @@ test("EOD status and lineage fields are wired into the Drawer", () => {
   for (const field of ["tradingDate", "changePct", "retrievedAt"]) {
     assert.match(`${explorer}\n${drawer}\n${detail}`, new RegExp(field));
   }
-  assert.match(explorer, /price: item\.eod\?\.close \?\? item\.price/);
+  assert.match(explorer, /selectStockQuote\(item\)/);
+  assert.match(drawer, /selectStockQuote\(detail\)/);
+  assert.match(detail, /selectStockQuote\(formal\)/);
   assert.match(detail, /tp-stock-detail-quote/);
   assert.match(detail, /StockOverviewV1/);
   assert.match(generated, /StockEodRead:/);
@@ -129,4 +140,9 @@ test("Stock Home card and filter interactions remain protected", () => {
   assert.match(css, /tp-stock-encyclopedia-drawer--push[^\n]*height:calc\(100vh - 72px\)/);
   assert.match(css, /tp-stock-encyclopedia-drawer--push[^\n]*overflow:hidden/);
   assert.match(css, /tp-stock-encyclopedia-drawer--push\.is-closing/);
+});
+
+test("formal favorites and their drawer also share the published quote gate", async () => {
+  const favorites = await readFile(new URL("../app/components/v2/FavoritesWorkspacePage.tsx", import.meta.url), "utf8");
+  assert.match(favorites, /function formalStock[\s\S]*?selectStockQuote\(item\)[\s\S]*?price: quote\.price, changePct: quote\.changePct/);
 });
