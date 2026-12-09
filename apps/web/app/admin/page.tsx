@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 
-const API = (process.env.NEXT_PUBLIC_API_BASE_URL || "http://localhost:8000").replace(/\/$/, "");
+const API = (process.env.NEXT_PUBLIC_API_BASE_URL || "").replace(/\/$/, "");
 type Data = { counts: Record<string, number>; latest_import: { status: string; created_at: string } | null; alembic_revision: string | null; api_ready: boolean };
 
 async function get<T>(path: string): Promise<T> { const res = await fetch(`${API}${path}`); if (!res.ok) throw new Error(`${res.status}`); return res.json(); }

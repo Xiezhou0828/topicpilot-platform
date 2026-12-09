@@ -1,0 +1,17 @@
+.tp-market-loading-stage{border:1px solid var(--tp-color-border,#e3e6ec);border-radius:18px;min-height:240px;padding:36px 16px;display:grid;justify-items:center;align-content:center;gap:12px;text-align:center;background:var(--tp-color-surface,#fff)}
+.tp-market-stage-picture{height:70px;width:120px;position:relative;display:grid;place-items:end center;color:var(--tp-color-brand-primary,#3a65c0)}
+.tp-market-stage-plane{position:absolute;right:1px;top:0;animation:tp-market-stage-flight 2.1s ease-in-out infinite}
+.tp-market-stage-candles{height:44px;display:flex;gap:8px;align-items:center;padding-right:20px}
+.tp-market-stage-candles i{position:relative;width:8px;height:var(--tp-candle-height);border-radius:2px;background:#d27878;animation:tp-market-stage-candle .99s ease-in-out infinite alternate;animation-delay:var(--tp-candle-delay);transform-origin:bottom}
+.tp-market-stage-candles i:nth-child(even){background:#67a28c}
+.tp-market-stage-candles i::before{content:"";position:absolute;left:3px;inset-block:-5px;width:2px;background:inherit}
+.tp-market-stage-title,.tp-market-stage-caption{margin:0}
+.tp-market-stage-title{font-size:1.05rem;font-weight:700}
+.tp-market-stage-caption{color:var(--tp-color-text-secondary,#555);display:grid;min-height:1.5em;font-size:.875rem}
+.tp-market-stage-caption span{grid-area:1/1;visibility:hidden;animation:tp-market-stage-caption 2.5s var(--tp-caption-delay) both}
+.tp-market-stage-caption span:last-child{animation-name:tp-market-stage-caption-final}
+@keyframes tp-market-stage-flight{0%,100%{transform:translate(-11px,7px) rotate(-6deg)}50%{transform:translate(1px,-4px) rotate(4deg)}}
+@keyframes tp-market-stage-candle{from{transform:translateY(3px) scaleY(.82)}to{transform:translateY(-4px) scaleY(1.1)}}
+@keyframes tp-market-stage-caption{0%{visibility:visible;opacity:0}12%,90%{visibility:visible;opacity:1}99%,100%{visibility:hidden;opacity:0}}
+@keyframes tp-market-stage-caption-final{0%{visibility:visible;opacity:0}12%,100%{visibility:visible;opacity:1}}
+@media(prefers-reduced-motion:reduce){.tp-market-stage-plane,.tp-market-stage-candles i,.tp-market-stage-caption span{animation:none}.tp-market-stage-caption span:first-child{visibility:visible}}

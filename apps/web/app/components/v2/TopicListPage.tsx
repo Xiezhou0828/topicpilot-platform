@@ -1,112 +1,204 @@
 "use client";
 
 import Link from "next/link";
-import { Activity, BookOpen, ChevronRight, CircleHelp, Crown, Search, Sprout, Star, TrendingDown, TrendingUp, X } from "lucide-react";
+import { Activity, ChevronRight, CircleHelp, Crown, RefreshCw, Search, Sprout, Star, TrendingDown, TrendingUp, X } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import { useTopicFavoritesState } from "../FavoriteButton";
-import { fetchTopics, getTopicPublication, type TopicPublicationDisclosure, type TopicResource, type TopicSource, type TopicSummary } from "../../lib/topic-api";
+import { fetchTopics, type TopicResource, type TopicSummary } from "../../lib/topic-api";
 import { getTopicKnowledge, knowledgeSearchText } from "../../lib/topic-knowledge";
 import { GRADE_LABELS, GRADE_ORDER, lifecycleStageForOverview, type OverviewLifecycleStage, type StrengthView, type TopicGrade, validGrade } from "../../lib/topic-presentation";
-import { AppShell, Card, DataState, EmptyState, PageContainer, Skeleton } from "./V2Foundation";
+import TodayMarketLoadingStage from "./TodayMarketLoadingStage";
+import { AppShell, Card, DataState, EmptyState, PageContainer } from "./V2Foundation";
+import "./topic-list-layout-a.css";
 
 type GradeFilter = "全部" | TopicGrade;
 type LifecycleFilter = "全部" | OverviewLifecycleStage;
 type SortMode = "strength" | "name";
-type OverviewTopic = TopicSummary & { source: TopicSource };
 type DrawerKind = "map" | "lifecycle" | "guide" | null;
-const EMPTY_TOPIC_LIST: TopicSummary[] = [];
+type MapTopic = TopicSummary;
 
-const LIFECYCLE_STAGES: Array<{ stage: OverviewLifecycleStage; hint: string; icon: typeof Sprout }> = [
-  { stage: "萌芽", hint: "開始出現反應", icon: Sprout },
-  { stage: "發酵", hint: "關注度擴大", icon: Activity },
-  { stage: "主升", hint: "市場形成主線", icon: TrendingUp },
-  { stage: "成熟", hint: "高檔整理", icon: Crown },
-  { stage: "衰退", hint: "熱度下降", icon: TrendingDown },
+const EMPTY_TOPIC_LIST: TopicSummary[] = [];
+const MAX_VISIBLE_MAP_TOPICS = 10;
+const MAX_VISIBLE_LIFECYCLE_TOPICS = 3;
+const TOPICS_PAGE_SIZE = 20;
+const TOPIC_LOADING_CAPTIONS = ["接收今日題材資料…", "整理強度與生命週期…", "準備完整題材清單…"];
+
+const LIFECYCLE_STAGES: Array<{ stage: OverviewLifecycleStage; icon: typeof Sprout }> = [
+  { stage: "萌芽", icon: Sprout },
+  { stage: "發酵", icon: Activity },
+  { stage: "主升", icon: TrendingUp },
+  { stage: "成熟", icon: Crown },
+  { stage: "衰退", icon: TrendingDown },
 ];
 
-const MAX_VISIBLE_MAP_TOPICS = 3;
-const MAX_VISIBLE_LIFECYCLE_TOPICS = 4;
 const GUIDE = [
-  ["今日題材地圖", "先切換絕對強度或相對市場，再從 S／A／B／D 四個 lane 進入題材。卡片只顯示正式分類，不在瀏覽器重算分數。"],
-  ["題材生命週期", "只顯示後端已確認的五個市場階段；BASE 不會被硬塞進地圖，但仍可在探索區找到。"],
-  ["探索題材", "可依 Parent、Lifecycle、Grade、收藏與名稱搜尋；搜尋會涵蓋題材名稱、slug、別名與摘要。"],
-  ["正式與待提供", "相對強度、歷史或敘事尚未由正式 API 發布時，頁面會明確標示尚未提供，不把絕對值當替代品。"],
+  ["今日題材強度", "在自身強度與相對市場之間切換，從 S／A／B／D 四條泳道快速進入題材。"],
+  ["強度與生命週期", "自身強度與相對市場描述不同面向；生命週期則描述題材目前所處的階段。"],
+  ["探索題材", "可以用名稱或別名搜尋，也能依生命週期、強度與收藏篩選。"],
+  ["資料尚未提供", "沒有正式判斷的欄位會保留為尚未提供，不會用其他數值代替。"],
 ] as const;
 
-function gradeClass(grade: string | null): string {
-  return `tp-grade-${(grade ?? "unknown").toLowerCase()}`;
+function gradeForTopic(topic: TopicSummary, view: StrengthView): TopicGrade | null {
+  return validGrade(view === "ABSOLUTE"
+    ? topic.formalStrength?.absolute.grade ?? topic.grade
+    : topic.formalStrength?.relative.grade);
 }
 
-function PreviewBadge() {
-  return <span className="tp-preview-badge">Preview</span>;
-}
-
-const PUBLICATION_FIELD_LABELS: Record<TopicPublicationDisclosure["field"], string> = {
-  identity: "Identity", hierarchy: "Hierarchy", relations: "Relations", score: "Score", grade: "Grade", snapshot: "Snapshot", participation: "Participation", lifecycle: "Lifecycle", leaderCore: "Leader/Core", technicalRelative: "Technical/Relative", events: "Events", news: "News", heatmap: "Heatmap", summary: "Summary", opportunity: "Opportunity", source: "Source",
-};
-
-function PublicationDisclosure({ disclosure }: { disclosure: TopicPublicationDisclosure }) {
-  return <span className="tp-chip tp-topic-publication-state" data-publication-field={disclosure.field} data-publication-state={disclosure.state} title={disclosure.note}>{PUBLICATION_FIELD_LABELS[disclosure.field]}: {disclosure.state}</span>;
-}
-
-function lifecycleForTopic(topic: OverviewTopic): OverviewLifecycleStage | null {
+function lifecycleForTopic(topic: TopicSummary): OverviewLifecycleStage | null {
   return lifecycleStageForOverview(topic.lifecycle?.currentStage);
 }
 
-function isLeafTopic(topic: TopicSummary): boolean {
-  return topic.kind === "LEAF";
+function candidateForTopic(topic: TopicSummary): OverviewLifecycleStage | null {
+  return topic.lifecycle?.candidateStage
+    ? lifecycleStageForOverview(topic.lifecycle.candidateStage)
+    : null;
 }
 
-function MapCard({ topic, view, onOpen }: { topic: OverviewTopic; view: StrengthView; onOpen?: () => void }) {
-  const grade = validGrade(view === "ABSOLUTE" ? topic.formalStrength?.absolute.grade ?? topic.grade : topic.formalStrength?.relative.grade);
-  const relativeUnavailable = view === "RELATIVE" && !grade;
-  return <Link href={`/topics/${topic.slug}`} onClick={onOpen} className={`tp-topic-v1-map-card ${gradeClass(grade)} ${relativeUnavailable ? "is-unavailable" : ""}`}>
-    <span className="tp-topic-v1-map-card-top"><b>{topic.name}</b><span className="tp-topic-v1-map-card-arrow"><ChevronRight size={16} aria-hidden="true" /></span></span>
-    <span className="tp-topic-v1-map-card-bottom">{relativeUnavailable ? "相對強度尚未提供" : `${grade}｜${GRADE_LABELS[view][grade as TopicGrade]}`}</span>
-    <span className="tp-topic-v1-map-card-parent">{topic.groupName ?? "未分層"}</span>
-  </Link>;
-}
-
-function TopicDrawer({ kind, title, onClose, children, query, onQueryChange }: { kind: Exclude<DrawerKind, null>; title: string; onClose: () => void; children: React.ReactNode; query?: string; onQueryChange?: (value: string) => void }) {
-  return <div className="tp-topic-v1-drawer-backdrop" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) onClose(); }}>
+function TopicDrawer({
+  kind,
+  title,
+  onClose,
+  children,
+  query,
+  onQueryChange,
+}: {
+  kind: Exclude<DrawerKind, null>;
+  title: string;
+  onClose: () => void;
+  children: React.ReactNode;
+  query?: string;
+  onQueryChange?: (value: string) => void;
+}) {
+  return <div className="tp-topic-v1-drawer-backdrop" role="presentation" onMouseDown={(event) => {
+    if (event.target === event.currentTarget) onClose();
+  }}>
     <aside className="tp-topic-v1-drawer" role="dialog" aria-modal="true" aria-label={title} data-drawer-kind={kind}>
-      <header className="tp-topic-v1-drawer-header"><div><p className="tp-overline">TopicPilot</p><h2>{title}</h2></div><button type="button" className="tp-topic-v1-close" onClick={onClose} aria-label="關閉"><X size={18} /></button></header>
-      {onQueryChange && <label className="tp-topic-v1-drawer-search"><Search size={16} aria-hidden="true" /><input autoFocus value={query ?? ""} onChange={(event) => onQueryChange(event.target.value)} placeholder="搜尋題材" /></label>}
+      <header className="tp-topic-v1-drawer-header">
+        <div><p className="tp-overline">TopicPilot</p><h2>{title}</h2></div>
+        <button type="button" className="tp-topic-v1-close" onClick={onClose} aria-label="關閉"><X size={18} /></button>
+      </header>
+      {onQueryChange && <label className="tp-topic-v1-drawer-search"><Search size={16} aria-hidden="true" /><input autoFocus value={query ?? ""} onChange={(event) => onQueryChange(event.target.value)} placeholder="搜尋題材名稱或別名" /></label>}
       <div className="tp-topic-v1-drawer-body">{children}</div>
     </aside>
   </div>;
 }
 
-function TopicMap({ topics, view, preview, onOpenDrawer }: { topics: OverviewTopic[]; view: StrengthView; preview: boolean; onOpenDrawer: (stage: "map") => void }) {
-  const lanes = GRADE_ORDER.map((grade) => ({ grade, topics: topics.filter((topic) => validGrade(view === "ABSOLUTE" ? topic.formalStrength?.absolute.grade ?? topic.grade : topic.formalStrength?.relative.grade) === grade) }));
-  const unavailable = view === "RELATIVE" && topics.some((topic) => !validGrade(topic.formalStrength?.relative.grade));
+function MapCard({ topic }: { topic: MapTopic }) {
+  return <Link href={`/topics/${topic.slug}`} className="tp-topic-v1-map-card">
+    <span className="tp-topic-v1-map-card-top"><b>{topic.name}</b><span className="tp-topic-v1-map-card-arrow"><ChevronRight size={16} aria-hidden="true" /></span></span>
+  </Link>;
+}
+
+function TopicMap({
+  topics,
+  view,
+  onViewChange,
+  onOpenDrawer,
+}: {
+  topics: MapTopic[];
+  view: StrengthView;
+  onViewChange: (view: StrengthView) => void;
+  onOpenDrawer: (grade: TopicGrade) => void;
+}) {
+  const lanes = GRADE_ORDER.map((grade) => ({
+    grade,
+    topics: topics.filter((topic) => gradeForTopic(topic, view) === grade),
+  }));
+  const evaluatedCount = lanes.reduce((sum, lane) => sum + lane.topics.length, 0);
+  const unavailableCount = topics.length - evaluatedCount;
+
   return <section className="tp-topic-v1-section tp-topic-v1-map-section" aria-labelledby="topic-v1-map-title">
-    <div className="tp-topic-v1-section-heading"><div><p className="tp-overline">Formal daily classification</p><h2 id="topic-v1-map-title">今日題材地圖</h2><p>以正式 {view === "ABSOLUTE" ? "絕對強度" : "相對市場強度"} 分類瀏覽；卡片不顯示分數，避免把分類誤讀成排名。</p></div><div className="tp-topic-v1-heading-actions">{preview ? <PreviewBadge /> : <span className="tp-topic-v1-formal-note">正式資料</span>}<button type="button" className="tp-topic-v1-guide-button" onClick={() => onOpenDrawer("map")}><BookOpen size={16} />閱讀地圖說明</button></div></div>
-    <div className="tp-topic-v1-lanes">{lanes.map((lane) => <section className={`tp-topic-v1-lane ${gradeClass(lane.grade)}`} key={lane.grade} aria-labelledby={`topic-v1-lane-${lane.grade}`}><header><strong id={`topic-v1-lane-${lane.grade}`}>{lane.grade}</strong><span>{GRADE_LABELS[view][lane.grade]}</span></header><div className="tp-topic-v1-lane-cards">{lane.topics.slice(0, MAX_VISIBLE_MAP_TOPICS).map((topic) => <MapCard topic={topic} view={view} key={topic.slug} />)}{lane.topics.length > MAX_VISIBLE_MAP_TOPICS && <button type="button" className="tp-topic-v1-more-card" onClick={() => onOpenDrawer("map")}>查看另外 {lane.topics.length - MAX_VISIBLE_MAP_TOPICS} 個</button>}{lane.topics.length === 0 && <span className="tp-topic-v1-empty">此分類目前沒有正式題材</span>}</div></section>)}</div>
-    {unavailable && <p className="tp-topic-v1-unavailable-note">相對強度正式資料尚未完整發布；缺少分類的題材不會被放入其他 lane。</p>}
+    <div className="tp-topic-v1-section-heading tp-topic-v1-map-heading">
+      <h2 id="topic-v1-map-title">今日題材強度</h2>
+      <div className="tp-topic-v1-map-controls" role="group" aria-label="今日題材視圖">
+        <button type="button" className={view === "ABSOLUTE" ? "is-active" : ""} aria-pressed={view === "ABSOLUTE"} onClick={() => onViewChange("ABSOLUTE")}>自身強度</button>
+        <button type="button" className={view === "RELATIVE" ? "is-active" : ""} aria-pressed={view === "RELATIVE"} onClick={() => onViewChange("RELATIVE")}>相對市場</button>
+      </div>
+    </div>
+    <div className="tp-topic-grade-distribution" role="img" aria-label={evaluatedCount
+      ? "強度分布：" + lanes.map(({ grade, topics: items }) => grade + " 級 " + items.length + " 個").join("，")
+      : "今日尚無正式強度分級"}>
+      {lanes.map(({ grade, topics: items }) => items.length > 0 && <span aria-hidden="true" className={"tp-topic-grade-segment tp-grade-" + grade.toLowerCase()} key={grade} style={{ flexGrow: items.length }} title={grade + " 級：" + items.length + " 個題材"} />)}
+    </div>
+    <div className="tp-topic-v1-lanes">
+      {lanes.map((lane) => <section className={`tp-topic-v1-lane tp-grade-${lane.grade.toLowerCase()}`} key={lane.grade} aria-labelledby={`topic-v1-lane-${lane.grade}`}>
+        <header><strong id={`topic-v1-lane-${lane.grade}`}>{lane.grade}</strong><span>{GRADE_LABELS[view][lane.grade]}</span><small className="tp-topic-v1-lane-count" aria-label={`${lane.topics.length} 個題材`}>{lane.topics.length}</small></header>
+        <div className="tp-topic-v1-lane-cards">
+          {lane.topics.slice(0, MAX_VISIBLE_MAP_TOPICS).map((topic) => <MapCard topic={topic} key={topic.slug} />)}
+          {lane.topics.length === 0 && <span className="tp-topic-v1-empty">今日暫無題材</span>}
+        </div>
+        {lane.topics.length >= MAX_VISIBLE_MAP_TOPICS && <div className="tp-topic-v1-lane-footer"><span>顯示 {Math.min(lane.topics.length, MAX_VISIBLE_MAP_TOPICS)} / {lane.topics.length} 個</span>{lane.topics.length > MAX_VISIBLE_MAP_TOPICS && <button type="button" onClick={() => onOpenDrawer(lane.grade)}>查看全部 →</button>}</div>}
+      </section>)}
+    </div>
+    {unavailableCount > 0 && <p className="tp-topic-v1-unavailable-note">{unavailableCount} 個題材的{view === "ABSOLUTE" ? "自身強度" : "相對市場"}判斷尚未提供，未納入分布。</p>}
   </section>;
 }
 
-function LifecycleBoard({ topics, preview, onOpenDrawer }: { topics: OverviewTopic[]; preview: boolean; onOpenDrawer: (stage: "lifecycle") => void }) {
-  return <section className="tp-topic-v1-section tp-topic-v1-lifecycle-section" aria-labelledby="topic-v1-lifecycle-title"><div className="tp-topic-v1-section-heading"><div><p className="tp-overline">Confirmed lifecycle stage</p><h2 id="topic-v1-lifecycle-title">題材生命週期</h2><p>五個可呈現的市場階段；BASE／尚未形成不在 Overview 階段欄中。</p></div>{preview ? <PreviewBadge /> : <span className="tp-topic-v1-formal-note">{topics.some((topic) => topic.lifecycle?.dataStatus === "FORMAL_AVAILABLE") ? "Backend formal" : "階段依 API 提供"}</span>}</div><div className="tp-topic-v1-lifecycle-board">{LIFECYCLE_STAGES.map(({ stage, hint, icon: Icon }) => { const items = topics.filter((topic) => lifecycleForTopic(topic) === stage); const visible = items.slice(0, MAX_VISIBLE_LIFECYCLE_TOPICS); return <section className="tp-topic-v1-lifecycle-column" key={stage}><header><span className="tp-topic-v1-lifecycle-icon"><Icon size={17} /></span><div><h3>{stage}</h3><small>{hint}</small></div></header><div className="tp-topic-v1-lifecycle-items">{visible.map((topic) => <Link href={`/topics/${topic.slug}`} key={topic.slug} className="tp-topic-v1-lifecycle-item"><span><b>{topic.name}</b><small>{topic.lifecycle?.currentStageTradingDays === null || topic.lifecycle?.currentStageTradingDays === undefined ? "Day 尚未提供" : `Day ${topic.lifecycle.currentStageTradingDays}`}</small></span><ChevronRight size={15} /></Link>)}{items.length === 0 && <span className="tp-topic-v1-empty">—</span>}</div>{items.length > MAX_VISIBLE_LIFECYCLE_TOPICS && <button type="button" className="tp-topic-v1-more-button" onClick={() => onOpenDrawer("lifecycle")}>查看另外 {items.length - visible.length} 個</button>}</section>; })}</div><div className="tp-topic-v1-lifecycle-note">{preview ? "Preview lifecycle 只供介面探索，不代表正式出版。" : "階段、Day N 與候選轉換均沿用 backend read model；前端不重建時間序列。"}</div></section>;
+function LifecycleBoard({ topics, onOpenDrawer }: { topics: TopicSummary[]; onOpenDrawer: (stage: OverviewLifecycleStage) => void }) {
+  return <section className="tp-topic-v1-section tp-topic-v1-lifecycle-section" aria-labelledby="topic-v1-lifecycle-title">
+    <div className="tp-topic-v1-section-heading"><h2 id="topic-v1-lifecycle-title">題材生命週期</h2></div>
+    <div className="tp-topic-v1-lifecycle-board">
+      {LIFECYCLE_STAGES.map(({ stage, icon: Icon }) => {
+        const items = topics.filter((topic) => lifecycleForTopic(topic) === stage);
+        const visible = items.slice(0, MAX_VISIBLE_LIFECYCLE_TOPICS);
+        return <section className="tp-topic-v1-lifecycle-column" key={stage}>
+          <header><span className="tp-topic-v1-lifecycle-icon"><Icon size={17} aria-hidden="true" /></span><div><h3>{stage}</h3><small className="tp-topic-v1-lifecycle-count">{items.length} 個題材</small></div></header>
+          <div className="tp-topic-v1-lifecycle-items">
+            {visible.map((topic) => <Link href={`/topics/${topic.slug}`} key={topic.slug} className="tp-topic-v1-lifecycle-item"><span><b>{topic.name}</b><small>{topic.lifecycle?.currentStageTradingDays == null ? "第 N 日尚未提供" : `第 ${topic.lifecycle.currentStageTradingDays} 日`}{candidateForTopic(topic) ? ` · 觀察 ${candidateForTopic(topic)}` : ""}</small></span><ChevronRight size={15} aria-hidden="true" /></Link>)}
+            {items.length === 0 && <span className="tp-topic-v1-empty">今日暫無題材</span>}
+          </div>
+          {items.length > MAX_VISIBLE_LIFECYCLE_TOPICS && <button type="button" className="tp-topic-v1-more-button" onClick={() => onOpenDrawer(stage)}>查看另外 {items.length - visible.length} 個 →</button>}
+        </section>;
+      })}
+    </div>
+  </section>;
 }
 
-function ParentNav({ parents, selected, onSelect }: { parents: Array<{ slug: string; name: string; count: number }>; selected: string | null; onSelect: (slug: string | null) => void }) {
-  return <nav className="tp-topic-v1-parent-nav tp-topic-group-grid" aria-label="Parent 題材群組"><button type="button" className={selected === null ? "is-active" : ""} onClick={() => onSelect(null)}>全部題材</button>{parents.map((parent) => <button type="button" key={parent.slug} className={selected === parent.slug ? "is-active" : ""} onClick={() => onSelect(parent.slug)}><span>{parent.name}</span><small>{parent.count}</small></button>)}</nav>;
+function ParentNav({
+  parents,
+  selected,
+  favoriteOnly,
+  onSelect,
+  onFavoriteSelect,
+}: {
+  parents: Array<{ slug: string; name: string; count: number }>;
+  selected: string | null;
+  favoriteOnly: boolean;
+  onSelect: (slug: string | null) => void;
+  onFavoriteSelect: () => void;
+}) {
+  return <>
+    <nav className="tp-topic-v1-parent-nav" aria-label="題材分類">
+      <button type="button" className={favoriteOnly ? "is-active" : ""} aria-pressed={favoriteOnly} onClick={onFavoriteSelect}><span>★ 我的關注</span></button>
+      <button type="button" className={!favoriteOnly && selected === null ? "is-active" : ""} aria-pressed={!favoriteOnly && selected === null} onClick={() => onSelect(null)}>全部題材</button>
+      <span className="tp-topic-v1-parent-divider" aria-hidden="true" />
+      {parents.map((parent) => <button type="button" key={parent.slug} className={!favoriteOnly && selected === parent.slug ? "is-active" : ""} aria-pressed={!favoriteOnly && selected === parent.slug} onClick={() => onSelect(parent.slug)}><span>{parent.name}</span><small>{parent.count}</small></button>)}
+    </nav>
+    <label className="tp-topic-v1-parent-select"><span>題材分類</span><select value={favoriteOnly ? "__favorites__" : selected ?? ""} onChange={(event) => event.target.value === "__favorites__" ? onFavoriteSelect() : onSelect(event.target.value || null)}><option value="">全部題材</option><option value="__favorites__">★ 我的關注</option>{parents.map((parent) => <option value={parent.slug} key={parent.slug}>{parent.name}（{parent.count}）</option>)}</select></label>
+  </>;
 }
 
-function ExplorationRow({ topic, view, favorite, onToggleFavorite }: { topic: OverviewTopic; view: StrengthView; favorite: boolean; onToggleFavorite: () => void }) {
-  const grade = validGrade(view === "ABSOLUTE" ? topic.formalStrength?.absolute.grade ?? topic.grade : topic.formalStrength?.relative.grade);
+function ExplorationRow({ topic, view, favorite, onToggleFavorite }: { topic: TopicSummary; view: StrengthView; favorite: boolean; onToggleFavorite: () => void }) {
+  const grade = gradeForTopic(topic, view);
   const lifecycle = lifecycleForTopic(topic);
-  return <div className="tp-topic-v1-explore-row"><Link href={`/topics/${topic.slug}`} className="tp-topic-v1-explore-main"><span><b>{topic.name}</b><small>{topic.slug}{topic.groupName ? ` · ${topic.groupName}` : ""}</small></span><ChevronRight size={17} /></Link><span className="tp-topic-v1-explore-cell">{grade ? <span className={`tp-chip tp-grade-chip ${gradeClass(grade)}`}>{grade}｜{GRADE_LABELS[view][grade]}</span> : <span className="tp-topic-v1-muted">尚未提供</span>}</span><span className="tp-topic-v1-explore-cell">{lifecycle ?? <span className="tp-topic-v1-muted">尚未形成／待確認</span>}</span><button type="button" className={`tp-topic-v1-favorite ${favorite ? "is-active" : ""}`} aria-label={favorite ? `取消收藏 ${topic.name}` : `收藏 ${topic.name}`} aria-pressed={favorite} onClick={onToggleFavorite}><Star size={17} fill={favorite ? "currentColor" : "none"} /></button></div>;
+  return <tr>
+    <th scope="row"><Link href={"/topics/" + topic.slug} className="tp-topic-v1-explore-main"><span><b>{topic.name}</b><small>{topic.groupName ?? "題材"}</small></span><ChevronRight size={17} aria-hidden="true" /></Link></th>
+    <td>{grade ? <span className={"tp-chip tp-grade-chip tp-grade-" + grade.toLowerCase()}>{grade}｜{GRADE_LABELS[view][grade]}</span> : <span className="tp-topic-v1-muted">尚未提供</span>}</td>
+    <td>{lifecycle ?? <span className="tp-topic-v1-muted">尚未提供</span>}</td>
+    <td><button type="button" className={"tp-topic-v1-favorite" + (favorite ? " is-active" : "")} aria-label={(favorite ? "取消收藏 " : "收藏 ") + topic.name} aria-pressed={favorite} onClick={onToggleFavorite}><Star size={17} fill={favorite ? "currentColor" : "none"} /></button></td>
+  </tr>;
 }
 
 function GuideDrawer({ onClose }: { onClose: () => void }) {
-  return <TopicDrawer kind="guide" title="題材地圖與探索說明" onClose={onClose}>{GUIDE.map(([title, body]) => <section className="tp-topic-v1-guide-section" key={title}><h3>{title}</h3><p>{body}</p></section>)}</TopicDrawer>;
+  return <TopicDrawer kind="guide" title="使用說明" onClose={onClose}>{GUIDE.map(([title, body]) => <section className="tp-topic-v1-guide-section" key={title}><h3>{title}</h3><p>{body}</p></section>)}</TopicDrawer>;
 }
 
 export default function TopicListPage() {
   const [resource, setResource] = useState<TopicResource<TopicSummary[]> | null>(null);
+  const [refreshSequence, setRefreshSequence] = useState(0);
+  const [refreshOutcome, setRefreshOutcome] = useState({ sequence: 0, error: false });
+  const refreshing = refreshSequence > refreshOutcome.sequence;
+  const refreshFailed = !refreshing && refreshOutcome.error;
   const [query, setQuery] = useState("");
   const [strengthView, setStrengthView] = useState<StrengthView>("ABSOLUTE");
   const [gradeFilter, setGradeFilter] = useState<GradeFilter>("全部");
@@ -114,47 +206,123 @@ export default function TopicListPage() {
   const [favoriteOnly, setFavoriteOnly] = useState(false);
   const [selectedParent, setSelectedParent] = useState<string | null>(null);
   const [sortMode, setSortMode] = useState<SortMode>("strength");
+  const [page, setPage] = useState(1);
   const [drawer, setDrawer] = useState<DrawerKind>(null);
   const [drawerQuery, setDrawerQuery] = useState("");
+  const [mapDrawerGrade, setMapDrawerGrade] = useState<TopicGrade | null>(null);
+  const [lifecycleDrawerStage, setLifecycleDrawerStage] = useState<OverviewLifecycleStage | null>(null);
   const { slugs: favoriteSlugs, toggle: toggleTopicFavorite } = useTopicFavoritesState();
   const favorites = useMemo(() => new Set(favoriteSlugs), [favoriteSlugs]);
 
-  useEffect(() => { let active = true; fetchTopics().then((next) => { if (active) setResource(next); }); return () => { active = false; }; }, []);
-  const catalogTopics = resource?.data ?? EMPTY_TOPIC_LIST;
-  const overviewTopics = useMemo<OverviewTopic[]>(() => catalogTopics.filter(isLeafTopic).map((topic) => ({ ...topic, source: resource?.source ?? "unavailable" })), [catalogTopics, resource?.source]);
-  const previewMode = resource?.source === "synthetic-snapshot";
-  const parents = useMemo(() => { const counts = new Map<string, { slug: string; name: string; count: number }>(); overviewTopics.forEach((topic) => { const parent = topic.hierarchy.parents[0]; if (parent) { const current = counts.get(parent.slug) ?? { slug: parent.slug, name: parent.name, count: 0 }; current.count += 1; counts.set(parent.slug, current); } }); return Array.from(counts.values()).sort((a, b) => a.name.localeCompare(b.name, "zh-TW")); }, [overviewTopics]);
+  useEffect(() => {
+    const controller = new AbortController();
+    const refresh = refreshSequence > 0;
+
+    const receive = (next: TopicResource<TopicSummary[]>) => {
+      if (controller.signal.aborted) return;
+      const failed = next.source === "unavailable";
+      setResource((previous) => refresh && failed && previous?.data ? previous : next);
+      if (refresh) setRefreshOutcome({ sequence: refreshSequence, error: failed });
+    };
+
+    void fetchTopics({ signal: controller.signal, refresh, onUpdate: receive }).then(receive, () => {
+      receive({ source: "unavailable", data: null, error: "目前無法取得正式題材清單，請稍後再試。" });
+    });
+
+    return () => controller.abort();
+  }, [refreshSequence]);
+  useEffect(() => {
+    if (!drawer) return;
+    const handler = (event: KeyboardEvent) => { if (event.key === "Escape") setDrawer(null); };
+    document.addEventListener("keydown", handler);
+    return () => document.removeEventListener("keydown", handler);
+  }, [drawer]);
+
+  const topics = resource?.data ?? EMPTY_TOPIC_LIST;
+  const overviewTopics = useMemo(() => topics.filter((topic) => topic.kind === "LEAF"), [topics]);
+  const parents = useMemo(() => {
+    const counts = new Map<string, { slug: string; name: string; count: number }>();
+    overviewTopics.forEach((topic) => topic.hierarchy.parents.forEach((parent) => {
+      const current = counts.get(parent.slug) ?? { slug: parent.slug, name: parent.name, count: 0 };
+      current.count += 1;
+      counts.set(parent.slug, current);
+    }));
+    return Array.from(counts.values()).sort((a, b) => a.name.localeCompare(b.name, "zh-TW"));
+  }, [overviewTopics]);
   const normalizedQuery = query.trim().toLocaleLowerCase("zh-TW");
   const filteredTopics = useMemo(() => {
     const result = overviewTopics.filter((topic) => {
       const knowledge = getTopicKnowledge(topic);
-      const text = `${topic.name} ${topic.slug} ${topic.groupName ?? ""} ${knowledgeSearchText(knowledge)}`.toLocaleLowerCase("zh-TW");
-      const grade = validGrade(strengthView === "ABSOLUTE" ? topic.formalStrength?.absolute.grade ?? topic.grade : topic.formalStrength?.relative.grade);
+      const searchText = `${topic.name} ${topic.groupName ?? ""} ${knowledgeSearchText(knowledge)}`.toLocaleLowerCase("zh-TW");
+      const grade = gradeForTopic(topic, strengthView);
       const parentMatches = selectedParent === null || topic.hierarchy.parents.some((parent) => parent.slug === selectedParent);
       const gradeMatches = gradeFilter === "全部" || grade === gradeFilter;
       const lifecycle = lifecycleForTopic(topic);
-      return parentMatches && gradeMatches && (lifecycleFilter === "全部" || lifecycle === lifecycleFilter) && (!favoriteOnly || favorites.has(topic.slug)) && (!normalizedQuery || text.includes(normalizedQuery));
+      return parentMatches && gradeMatches && (lifecycleFilter === "全部" || lifecycle === lifecycleFilter) && (!favoriteOnly || favorites.has(topic.slug)) && (!normalizedQuery || searchText.includes(normalizedQuery));
     });
-    // Strength order remains the backend/catalog order; the browser must not rank by a score threshold or recompute strength.
     return sortMode === "name" ? [...result].sort((a, b) => a.name.localeCompare(b.name, "zh-TW")) : result;
   }, [favoriteOnly, favorites, gradeFilter, lifecycleFilter, normalizedQuery, overviewTopics, selectedParent, sortMode, strengthView]);
-  const drawerTopics = useMemo(() => { const text = drawerQuery.trim().toLocaleLowerCase("zh-TW"); return overviewTopics.filter((topic) => !text || `${topic.name} ${topic.slug}`.toLocaleLowerCase("zh-TW").includes(text)); }, [drawerQuery, overviewTopics]);
-  const publication = overviewTopics[0] ? getTopicPublication(overviewTopics[0].source, overviewTopics[0]) : null;
 
-  function openDrawer(kind: Exclude<DrawerKind, null>) { setDrawer(kind); setDrawerQuery(""); }
+  function openMapDrawer(grade: TopicGrade) { setMapDrawerGrade(grade); setLifecycleDrawerStage(null); setDrawerQuery(""); setDrawer("map"); }
+  function openLifecycleDrawer(stage: OverviewLifecycleStage) { setLifecycleDrawerStage(stage); setMapDrawerGrade(null); setDrawerQuery(""); setDrawer("lifecycle"); }
+  function refreshTopics() { setRefreshSequence((sequence) => sequence + 1); }
+  function selectParent(slug: string | null) { setSelectedParent(slug); setFavoriteOnly(false); setPage(1); }
+  function selectFavorites() { setSelectedParent(null); setFavoriteOnly((value) => !value); setPage(1); }
 
-  return <AppShell currentPath="/topics"><PageContainer title="題材" hideHeader className="tp-topic-overview-page tp-topic-v1-page">
-    {!resource && <Card className="tp-topic-data-card"><div className="tp-topic-loading-row"><Skeleton /><Skeleton /><Skeleton /></div><Skeleton className="tp-topic-loading-table" /></Card>}
-    {resource?.source === "unavailable" && <Card className="tp-topic-data-card"><DataState state="UNAVAILABLE" /><EmptyState title="正式題材清單目前無法取得" description={resource.error ?? "請確認正式 API 狀態。"} /></Card>}
+  const pageCount = Math.max(1, Math.ceil(filteredTopics.length / TOPICS_PAGE_SIZE));
+  const activePage = Math.min(pageCount, page);
+  const pageTopics = filteredTopics.slice((activePage - 1) * TOPICS_PAGE_SIZE, activePage * TOPICS_PAGE_SIZE);
+
+  const mapDrawerTopics = overviewTopics.filter((topic) => gradeForTopic(topic, strengthView) === mapDrawerGrade && (!drawerQuery.trim() || `${topic.name} ${topic.groupName ?? ""}`.toLocaleLowerCase("zh-TW").includes(drawerQuery.trim().toLocaleLowerCase("zh-TW"))));
+  const lifecycleDrawerTopics = overviewTopics.filter((topic) => lifecycleForTopic(topic) === lifecycleDrawerStage && (!drawerQuery.trim() || topic.name.toLocaleLowerCase("zh-TW").includes(drawerQuery.trim().toLocaleLowerCase("zh-TW"))));
+
+  return <AppShell currentPath="/topics"><PageContainer title="題材" hideHeader className="tp-topic-overview-page tp-topic-v1-page tp-topic-layout-a">
+    {!resource && <TodayMarketLoadingStage title="正在載入題材總覽" captions={TOPIC_LOADING_CAPTIONS} ariaLabel="正在載入正式題材清單" />}
+    {resource?.source === "unavailable" && <Card className="tp-topic-data-card"><DataState state="UNAVAILABLE" /><EmptyState title="正式題材清單目前無法取得" description={resource.error ?? "請稍後再試。"} /><button type="button" className="tp-topic-v1-guide-button" onClick={refreshTopics} disabled={refreshing}><RefreshCw size={16} aria-hidden="true" />{refreshing ? "更新中…" : "重新整理"}</button></Card>}
     {resource?.data && <>
-      <header className="tp-topic-v1-intro"><div><p className="tp-overline">Topic intelligence workspace</p><h1>題材總覽</h1><p>先看今日地圖，再用探索區查找完整題材宇宙。正式資料的缺口會直接標示，不用推估補齊。</p><span className="tp-topic-v1-muted">{overviewTopics.length} 個 Leaf 題材 · Parent Topic 作為瀏覽入口</span></div><button type="button" className="tp-topic-v1-guide-button" onClick={() => openDrawer("guide")}><CircleHelp size={17} />使用說明</button></header>
-      <div className="tp-topic-v1-view-switch" role="group" aria-label="強度視圖切換"><button type="button" className={strengthView === "ABSOLUTE" ? "is-active" : ""} onClick={() => setStrengthView("ABSOLUTE")}>絕對強度</button><button type="button" className={strengthView === "RELATIVE" ? "is-active" : ""} onClick={() => setStrengthView("RELATIVE")}>相對市場</button></div>
-      <TopicMap topics={overviewTopics} view={strengthView} preview={previewMode} onOpenDrawer={openDrawer} />
-      <LifecycleBoard topics={overviewTopics} preview={previewMode} onOpenDrawer={openDrawer} />
-      <section className="tp-topic-v1-exploration" aria-labelledby="topic-v1-exploration-title"><aside><p className="tp-overline">Explore the universe</p><h2 id="topic-v1-exploration-title">探索題材</h2><p>Parent 只作瀏覽入口；Leaf 的正式狀態仍以各自 Detail read model 為準。</p><ParentNav parents={parents} selected={selectedParent} onSelect={setSelectedParent} /></aside><div className="tp-topic-v1-explore-panel"><div className="tp-topic-v1-explore-toolbar"><label className="tp-search-input"><Search size={17} aria-hidden="true" /><input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="搜尋題材、slug 或別名" /></label><div className="tp-topic-v1-filter-row"><select aria-label="Lifecycle 篩選" value={lifecycleFilter} onChange={(event) => setLifecycleFilter(event.target.value as LifecycleFilter)}><option value="全部">全部 Lifecycle</option>{LIFECYCLE_STAGES.map(({ stage }) => <option key={stage} value={stage}>{stage}</option>)}</select><select aria-label="Grade 篩選" value={gradeFilter} onChange={(event) => setGradeFilter(event.target.value as GradeFilter)}>{["全部", ...GRADE_ORDER].map((item) => <option key={item} value={item}>{item === "全部" ? "全部 Grade" : `${item}｜${GRADE_LABELS[strengthView][item as TopicGrade]}`}</option>)}</select><select aria-label="排序" value={sortMode} onChange={(event) => setSortMode(event.target.value as SortMode)}><option value="strength">今日強度（Backend 順序）</option><option value="name">名稱</option></select><button type="button" className={`tp-topic-v1-filter-toggle ${favoriteOnly ? "is-active" : ""}`} aria-pressed={favoriteOnly} onClick={() => setFavoriteOnly((value) => !value)}><Star size={14} fill={favoriteOnly ? "currentColor" : "none"} />只看收藏</button></div></div><div className="tp-topic-v1-result-summary">{filteredTopics.length} 個 Leaf 題材{publication && <span><PublicationDisclosure disclosure={publication.identity} /><PublicationDisclosure disclosure={publication.relations} /></span>}</div><div className="tp-topic-v1-explore-head"><span>題材</span><span>正式分類</span><span>Lifecycle</span><span>收藏</span></div><div className="tp-topic-v1-explore-list">{filteredTopics.length ? filteredTopics.map((topic) => <ExplorationRow key={topic.slug} topic={topic} view={strengthView} favorite={favorites.has(topic.slug)} onToggleFavorite={() => toggleTopicFavorite(topic.slug, { displayLabel: topic.name })} />) : <EmptyState title="找不到符合條件的題材" description="請放寬搜尋、Parent、Lifecycle、Grade 或收藏篩選。" />}</div></div></section>
+      <header className="tp-topic-v1-intro"><div className="tp-topic-v1-title-line"><h1>題材總覽</h1><span className="tp-topic-v1-count" aria-label={`共 ${overviewTopics.length} 個題材`}>共 <strong>{overviewTopics.length}</strong> 個題材</span><span className="tp-topic-v1-info" title="題材總覽資訊" aria-hidden="true">i</span></div><div className="tp-topic-overview-actions"><button type="button" className="tp-topic-v1-guide-button" onClick={refreshTopics} disabled={refreshing}><RefreshCw size={16} aria-hidden="true" />{refreshing ? "更新中…" : "重新整理"}</button><button type="button" className="tp-topic-v1-guide-button" onClick={() => setDrawer("guide")}><CircleHelp size={17} />使用說明</button></div></header>
+      {refreshFailed && <p className="tp-topic-v1-unavailable-note" role="status">更新未完成，目前仍顯示上次取得的正式資料。</p>}
+      <TopicMap topics={overviewTopics} view={strengthView} onViewChange={(view) => { setStrengthView(view); setPage(1); }} onOpenDrawer={openMapDrawer} />
+      <LifecycleBoard topics={overviewTopics} onOpenDrawer={openLifecycleDrawer} />
+      <section className="tp-topic-v1-exploration" aria-labelledby="topic-v1-exploration-title">
+        <div className="tp-topic-explore-intro"><p className="tp-overline">完整題材清單</p><h2 id="topic-v1-exploration-title">探索題材</h2><p>依分類與條件整理清單，持續追蹤你關心的方向。</p></div>
+        <ParentNav parents={parents} selected={selectedParent} favoriteOnly={favoriteOnly} onSelect={selectParent} onFavoriteSelect={selectFavorites} />
+        <div className="tp-topic-explore-search">
+          <label className="tp-search-input"><Search size={17} aria-hidden="true" /><input aria-label="搜尋題材名稱或別名" value={query} onChange={(event) => { setQuery(event.target.value); setPage(1); }} placeholder="搜尋題材名稱或別名" /></label>
+          <select aria-label="排序" value={sortMode} onChange={(event) => { setSortMode(event.target.value as SortMode); setPage(1); }}><option value="strength">今日強度</option><option value="name">名稱</option></select>
+        </div>
+        <div className="tp-topic-chips" role="group" aria-label="強度篩選">
+          <span>強度</span>
+          <button type="button" aria-pressed={gradeFilter === "全部"} onClick={() => { setGradeFilter("全部"); setPage(1); }}>全部</button>
+          {GRADE_ORDER.map((grade) => <button type="button" key={grade} aria-pressed={gradeFilter === grade} onClick={() => { setGradeFilter(grade); setPage(1); }}>{grade}｜{GRADE_LABELS[strengthView][grade]}</button>)}
+        </div>
+        <div className="tp-topic-chips" role="group" aria-label="生命週期篩選">
+          <span>週期</span>
+          <button type="button" aria-pressed={lifecycleFilter === "全部"} onClick={() => { setLifecycleFilter("全部"); setPage(1); }}>全部</button>
+          {LIFECYCLE_STAGES.map(({ stage }) => <button type="button" key={stage} aria-pressed={lifecycleFilter === stage} onClick={() => { setLifecycleFilter(stage); setPage(1); }}>{stage}</button>)}
+        </div>
+        <p className="tp-topic-v1-result-summary" role="status">{filteredTopics.length} 個題材</p>
+        {pageTopics.length > 0 ? <>
+          <div className="tp-topic-table-scroll">
+            <table className="tp-topic-overview-table" aria-label="符合篩選條件的題材">
+              <thead><tr><th scope="col">題材</th><th scope="col">{strengthView === "ABSOLUTE" ? "自身強度" : "相對市場"}</th><th scope="col">生命週期</th><th scope="col">收藏</th></tr></thead>
+              <tbody>{pageTopics.map((topic) => <ExplorationRow key={topic.slug} topic={topic} view={strengthView} favorite={favorites.has(topic.slug)} onToggleFavorite={() => { if (favoriteOnly) setPage(1); toggleTopicFavorite(topic.slug, { displayLabel: topic.name }); }} />)}</tbody>
+            </table>
+          </div>
+          <nav className="tp-topic-table-pagination" aria-label="題材清單分頁">
+            <button type="button" disabled={activePage === 1} onClick={() => setPage(activePage - 1)}>上一頁</button>
+            <span aria-live="polite" aria-atomic="true">第 {activePage} / {pageCount} 頁</span>
+            <button type="button" disabled={activePage === pageCount} onClick={() => setPage(activePage + 1)}>下一頁</button>
+          </nav>
+        </> : <EmptyState title="找不到符合條件的題材" description="請放寬搜尋或篩選條件。" />}
+      </section>
+      <details className="tp-topic-source-footer">
+        <summary>資料來源與顯示說明</summary>
+        <p>題材名稱及分類來自 TopicPilot 正式題材資料。強度與生命週期依已發布的盤後結果顯示，缺值維持尚未提供，不納入強度分布。</p>
+      </details>
     </>}
     {drawer === "guide" && <GuideDrawer onClose={() => setDrawer(null)} />}
-    {drawer === "map" && <TopicDrawer kind="map" title="今日題材地圖：完整清單" onClose={() => setDrawer(null)} query={drawerQuery} onQueryChange={setDrawerQuery}><p className="tp-topic-v1-drawer-intro">目前視圖：{strengthView === "ABSOLUTE" ? "絕對強度" : "相對市場"}。缺少正式相對分類的題材會保留為未提供。</p>{drawerTopics.map((topic) => <MapCard key={topic.slug} topic={topic} view={strengthView} />)}</TopicDrawer>}
-    {drawer === "lifecycle" && <TopicDrawer kind="lifecycle" title="題材生命週期：完整清單" onClose={() => setDrawer(null)} query={drawerQuery} onQueryChange={setDrawerQuery}><p className="tp-topic-v1-drawer-intro">這裡列出目前已確認階段的題材；BASE／尚未形成仍可從探索區進入。</p>{drawerTopics.filter((topic) => lifecycleForTopic(topic)).map((topic) => <Link href={`/topics/${topic.slug}`} key={topic.slug} className="tp-topic-v1-drawer-row"><span><b>{topic.name}</b><small>{lifecycleForTopic(topic)} · {topic.lifecycle?.currentStageTradingDays == null ? "Day 尚未提供" : `Day ${topic.lifecycle.currentStageTradingDays}`}</small></span><ChevronRight size={16} /></Link>)}</TopicDrawer>}
+    {drawer === "map" && mapDrawerGrade && <TopicDrawer kind="map" title={`${mapDrawerGrade} ${GRADE_LABELS[strengthView][mapDrawerGrade]} · ${mapDrawerTopics.length} 個題材`} onClose={() => setDrawer(null)} query={drawerQuery} onQueryChange={setDrawerQuery}>{mapDrawerTopics.length ? mapDrawerTopics.map((topic) => <MapCard key={topic.slug} topic={topic} />) : <EmptyState title="今日暫無題材" description="目前沒有符合搜尋條件的題材。" />}</TopicDrawer>}
+    {drawer === "lifecycle" && lifecycleDrawerStage && <TopicDrawer kind="lifecycle" title={`${lifecycleDrawerStage} · ${lifecycleDrawerTopics.length} 個題材`} onClose={() => setDrawer(null)} query={drawerQuery} onQueryChange={setDrawerQuery}>{lifecycleDrawerTopics.length ? lifecycleDrawerTopics.map((topic) => <Link href={`/topics/${topic.slug}`} key={topic.slug} className="tp-topic-v1-drawer-row"><span><b>{topic.name}</b><small>{topic.lifecycle?.currentStageTradingDays == null ? "第 N 日尚未提供" : `第 ${topic.lifecycle.currentStageTradingDays} 日`}{candidateForTopic(topic) ? ` · 觀察 ${candidateForTopic(topic)}` : ""}</small></span><ChevronRight size={16} aria-hidden="true" /></Link>) : <EmptyState title="今日暫無題材" description="目前沒有符合搜尋條件的題材。" />}</TopicDrawer>}
   </PageContainer></AppShell>;
 }

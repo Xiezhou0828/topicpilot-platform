@@ -16,27 +16,23 @@ test("Topic adapter maps transport source to field-level publication states", as
   assert.match(source, /API 只代表 transport path/);
 });
 
-test("Topic List exposes deferred grade and Lifecycle states without deriving them", async () => {
+test("Topic List uses human-facing states without engineering disclosures", async () => {
   const page = await read("components/v2/TopicListPage.tsx");
-  assert.match(page, /getTopicPublication/);
-  assert.match(page, /data-publication-state=\{disclosure\.state\}/);
-  assert.match(page, /PublicationDisclosure/);
+  assert.match(page, /今日強度/);
+  assert.match(page, /尚未提供/);
   assert.match(page, /strengthView/);
   assert.doesNotMatch(page, /<DataState state="AVAILABLE" \/>/);
   assert.doesNotMatch(page, /getTopicOverviewMeta\([^\n]*true\)/);
+  assert.doesNotMatch(page, /搜尋題材、slug|slug 或|Backend|Formal|PublicationDisclosure/);
 });
 
-test("Topic Detail discloses formal identity separately from unavailable domains", async () => {
+test("Topic Detail keeps unavailable values truthful and removes engineering copy", async () => {
   const page = await read("components/v2/TopicDetailPage.tsx");
-  assert.match(page, /getTopicPublication/);
-  assert.match(page, /sourceLabel\(source\)/);
-  assert.match(page, /publication\.grade/);
-  assert.match(page, /publication\.summary/);
-  assert.match(page, /publication\.events/);
-  assert.match(page, /publication\.opportunity/);
-  assert.match(page, /function FormalLifecycle/);
-  assert.match(page, /disclosure=\{publication\}/);
+  assert.match(page, /相對市場資料尚未提供/);
+  assert.match(page, /尚未提供正式判斷/);
+  assert.match(page, /題材成分/);
   assert.doesNotMatch(page, /getTopicOverviewMeta|derive.*lifecycle|calculate.*grade/i);
+  assert.doesNotMatch(page, /FORMAL_NOT_WIRED|Backend|lineage|DiagnosticsSection|sourceLabel/);
 });
 
 test("Configured Topic API errors remain unavailable instead of falling back to Preview", async () => {

@@ -2,17 +2,13 @@ import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { test } from "node:test";
 
-const snapshotUrl = new URL("../app/lib/web_snapshot.json", import.meta.url);
-
-test("public frontend snapshot contains only the four synthetic issuers", async () => {
-  const raw = JSON.parse(await readFile(snapshotUrl, "utf8"));
-  assert.equal(raw.classification, "PUBLIC_SYNTHETIC");
-  assert.deepEqual(Object.keys(raw.stocks), ["DEMO-A1", "DEMO-B2", "DEMO-C3", "DEMO-D4"]);
-  assert.equal(raw.quoteMeta.source, "TopicPilot public portfolio demo");
+test("public frontend no longer bundles four synthetic issuers", async () => {
+  await assert.rejects(readFile(new URL("../app/lib/web_snapshot.json", import.meta.url)), { code: "ENOENT" });
+  await assert.rejects(readFile(new URL("../public/data/web_snapshot.json", import.meta.url)), { code: "ENOENT" });
 });
 
-test("fourteen-day synthetic topic history is preserved", async () => {
-  const raw = JSON.parse(await readFile(snapshotUrl, "utf8"));
-  const edgeAi = raw.topicStrengthHistory.find((item) => item.slug === "edge-ai");
-  assert.equal(edgeAi.points.length, 14);
+test("formal Preview path remains the only market-data source", async () => {
+  const source = await readFile(new URL("../app/lib/data-source.ts", import.meta.url), "utf8");
+  assert.match(source, /FastAPI read model/);
+  assert.doesNotMatch(source, /web_snapshot\.json/);
 });

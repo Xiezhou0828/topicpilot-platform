@@ -18,7 +18,7 @@ test("Topic Overview is a formal map plus discoverable universe", async () => {
   const page = await read("components/v2/TopicListPage.tsx");
   assert.match(page, /ABSOLUTE/);
   assert.match(page, /RELATIVE/);
-  assert.match(page, /MAX_VISIBLE_MAP_TOPICS = 3/);
+  assert.match(page, /MAX_VISIBLE_MAP_TOPICS = 10/);
   assert.match(page, /data-drawer-kind/);
   assert.match(page, /題材生命週期/);
   assert.match(page, /探索題材/);
@@ -29,13 +29,13 @@ test("Topic Overview is a formal map plus discoverable universe", async () => {
   assert.doesNotMatch(page, /score\s*[<>]=?\s*\d+/);
 });
 
-test("Topic Detail keeps knowledge, formal history, exact members and folded diagnostics separate", async () => {
+test("Topic Detail keeps knowledge, history and exact members separate", async () => {
   const [page, knowledge, api] = await Promise.all([
     read("components/v2/TopicDetailPage.tsx"),
     read("lib/topic-knowledge.ts"),
     read("lib/topic-api.ts"),
   ]);
-  for (const marker of ["今日判讀", "題材介紹", "強度與結構", "題材生命週期", "歷史走勢與輪動", "正式成分與關聯股票", "<details>", "Preview 不提供正式歷史序列"]) assert.match(page, new RegExp(marker));
+  for (const marker of ["今日判讀", "題材介紹", "今日強度與結構", "題材生命週期", "歷史走勢與階段", "題材成分", "<details>", "歷史走勢尚未提供"]) assert.match(page, new RegExp(marker));
   for (const header of ["股號", "股名", "角色", "今日漲跌幅"]) assert.match(page, new RegExp(`<th>${header}</th>`));
   assert.match(page, /fetchTopicHistory/);
   assert.match(api, /relativeScore: null/);
@@ -43,4 +43,5 @@ test("Topic Detail keeps knowledge, formal history, exact members and folded dia
   assert.match(knowledge, /TopicKnowledge/);
   assert.match(knowledge, /never owns membership/);
   assert.match(api, /\/api\/v2\/topic-catalog\/\$\{encodeURIComponent\(slug\)\}\/snapshots/);
+  assert.doesNotMatch(page, /DiagnosticsSection|工程診斷|lineage/);
 });

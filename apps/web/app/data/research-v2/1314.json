@@ -1,0 +1,755 @@
+{
+  "schemaVersion": "company-research-view.v2",
+  "researchVersion": "v1.2-official-ir-refresh",
+  "researchAsOf": "2026-10-10",
+  "publicationStatus": "UNPUBLISHED",
+  "summary": "中石化是台灣上市石化原料公司，研究定位為 AN／CPL 本業與資產／土地開發轉型並行的觀察標的。",
+  "researchId": "1314-public-preview",
+  "stock": {
+    "code": "1314",
+    "nameZh": "中石化",
+    "market": "TPE"
+  },
+  "groups": [
+    {
+      "id": "company_overview",
+      "title": "公司研究概況",
+      "summary": "中石化是台灣上市石化原料公司，研究定位為 AN／CPL 本業與資產／土地開發轉型並行的觀察標的。",
+      "positioning": "中石化是台灣上市石化原料公司，核心業務涵蓋 AN、CPL、尼龍材料與相關產品，營運結果受產品報價、原料與產能循環影響；公司同時推動土地與既有資產活化轉型。理解公司時，應將石化本業的產品與事業群損益，和資產／土地策略可能帶來的中期影響分開驗證，不能把尚未揭露的專案收入視為已實現獲利。",
+      "operatingModel": null,
+      "coreBusiness": null,
+      "products": "2025 年度年報列示四項主要產品；產品營業比重為 AN 及其附屬產品 40.14%、CPL 及其附屬產品 46.81%、鄰苯基苯酚 0.77%、其他部門 12.28%。",
+      "industryRole": "公司官方資料將中石化定位於塑膠原料產業；官方年報稱其為台灣唯一 CPL 生產廠家，並列示 AN、CPL、尼龍粒與鄰苯基苯酚的國內市占。",
+      "coreObservation": "資產活化與轉型可能是中期估值驅動，但仍需以公司公告、財報及專案進度持續驗證。"
+    },
+    {
+      "id": "business_structure",
+      "title": "產品與營收結構",
+      "businessGroups": [
+        {
+          "id": "an",
+          "name": "丙烯腈（AN）",
+          "summary": "AN 及醋酸與附屬產品的製造與銷售。",
+          "products": [
+            "product-an",
+            "product-acetic"
+          ],
+          "applications": [
+            "ABS",
+            "丙烯腈纖維（AF）",
+            "丙烯醯胺（AM）",
+            "丁腈橡膠（NBR）"
+          ],
+          "status": "READY"
+        },
+        {
+          "id": "cpl",
+          "name": "己內醯胺（CPL）",
+          "summary": "CPL 及附屬產品，連結尼龍聚合與紡織材料需求。",
+          "products": [
+            "product-cpl"
+          ],
+          "applications": [
+            "尼龍聚合",
+            "尼龍纖維與工程塑料"
+          ],
+          "status": "READY"
+        },
+        {
+          "id": "nylon",
+          "name": "尼龍粒",
+          "summary": "年報列示的主要產品，主要應用於尼龍相關材料。",
+          "products": [
+            "product-nylon"
+          ],
+          "applications": [
+            "抽絲",
+            "尼龍材料"
+          ],
+          "status": "PARTIAL"
+        },
+        {
+          "id": "opp",
+          "name": "鄰苯基苯酚（OPP）",
+          "summary": "年報列示的主要產品；本包未將其拆成獨立財報部門。",
+          "products": [
+            "product-opp"
+          ],
+          "applications": [],
+          "status": "PARTIAL"
+        },
+        {
+          "id": "asset-activation",
+          "name": "資產活化／土地開發",
+          "summary": "非單一製造產品，不與 AN／CPL 產品營收混列。",
+          "products": [],
+          "applications": [
+            "土地資產活化",
+            "港區與開發計畫"
+          ],
+          "status": "PARTIAL"
+        }
+      ],
+      "products": [
+        {
+          "id": "product-an",
+          "name": "丙烯腈（AN）",
+          "businessGroupId": "an",
+          "applications": [
+            "ABS",
+            "AF",
+            "AM",
+            "NBR"
+          ]
+        },
+        {
+          "id": "product-acetic",
+          "name": "醋酸及附屬產品",
+          "businessGroupId": "an",
+          "applications": []
+        },
+        {
+          "id": "product-cpl",
+          "name": "己內醯胺（CPL）",
+          "businessGroupId": "cpl",
+          "applications": [
+            "尼龍聚合",
+            "尼龍纖維與工程塑料"
+          ]
+        },
+        {
+          "id": "product-nylon",
+          "name": "尼龍粒",
+          "businessGroupId": "nylon",
+          "applications": [
+            "抽絲",
+            "尼龍材料"
+          ]
+        },
+        {
+          "id": "product-opp",
+          "name": "鄰苯基苯酚（OPP）",
+          "businessGroupId": "opp",
+          "applications": []
+        }
+      ],
+      "revenue": {
+        "datasets": [
+          {
+            "id": "revenue-h1-2026-segment",
+            "name": "2026 上半年合併財報部門收入",
+            "period": "2026-H1",
+            "periodType": "HALF_YEAR",
+            "reportingBasis": "CONSOLIDATED_EXTERNAL_CUSTOMER_REVENUE_BY_OPERATING_DEPARTMENT",
+            "currency": "TWD",
+            "unit": "TWD_1000",
+            "total": 7979691,
+            "chartEligible": true,
+            "notes": "此為財報部門／外部客戶收入，不是法說會逐項產品營收。",
+            "status": "READY",
+            "items": [
+              {
+                "id": "revenue-an",
+                "name": "丙烯腈／醋酸及附屬產品",
+                "value": 3588430,
+                "share": 0.449695,
+                "businessGroupId": "an"
+              },
+              {
+                "id": "revenue-cpl",
+                "name": "己內醯胺及附屬產品",
+                "value": 3789882,
+                "share": 0.474941,
+                "businessGroupId": "cpl"
+              },
+              {
+                "id": "revenue-other",
+                "name": "其他部門",
+                "value": 601379,
+                "share": 0.075364,
+                "businessGroupId": null
+              }
+            ]
+          },
+          {
+            "id": "revenue-h1-2026-ir-products",
+            "name": "2026 上半年法說會產品營收",
+            "period": "2026-H1",
+            "periodType": "HALF_YEAR",
+            "reportingBasis": "IR_PRODUCT_REVENUE_APPROXIMATE",
+            "currency": "TWD",
+            "unit": "TWD_100_MILLION_APPROX",
+            "total": 79,
+            "chartEligible": false,
+            "notes": "簡報以約數呈現；不得與財報部門收入混列，也不作精確比例圖。",
+            "status": "PARTIAL",
+            "items": [
+              {
+                "id": "ir-cpl",
+                "name": "CPL",
+                "value": 20
+              },
+              {
+                "id": "ir-pa6",
+                "name": "PA6",
+                "value": 6
+              },
+              {
+                "id": "ir-an",
+                "name": "AN",
+                "value": 35
+              },
+              {
+                "id": "ir-opp",
+                "name": "OPP",
+                "value": 0
+              },
+              {
+                "id": "ir-wei-ming",
+                "name": "威名",
+                "value": 7
+              },
+              {
+                "id": "ir-subsidiaries-other",
+                "name": "子公司及其他",
+                "value": 11
+              }
+            ]
+          }
+        ]
+      },
+      "profit": {
+        "datasets": [
+          {
+            "id": "profit-h1-2026-segment",
+            "name": "2026 上半年合併財報部門損益",
+            "period": "2026-H1",
+            "periodType": "HALF_YEAR",
+            "reportingBasis": "CONSOLIDATED_SEGMENT_PROFIT_LOSS",
+            "currency": "TWD",
+            "unit": "TWD_1000",
+            "total": -1985639,
+            "chartEligible": false,
+            "notes": "其他部門不是土地開發單一獲利；本欄只保留部門損益，不推導產品毛利率。",
+            "status": "PARTIAL",
+            "items": [
+              {
+                "id": "profit-an",
+                "name": "丙烯腈／醋酸及附屬產品",
+                "value": -348965,
+                "businessGroupId": "an"
+              },
+              {
+                "id": "profit-cpl",
+                "name": "己內醯胺及附屬產品",
+                "value": 352725,
+                "businessGroupId": "cpl"
+              },
+              {
+                "id": "profit-other",
+                "name": "其他部門",
+                "value": -1989399,
+                "businessGroupId": null
+              }
+            ]
+          }
+        ]
+      },
+      "investments": {
+        "items": [
+          {
+            "id": "investment-china-engineering",
+            "name": "中華工程",
+            "stockCode": "2515",
+            "relationshipType": "權益法投資",
+            "materiality": "FINANCIAL",
+            "materialityReason": "2026 年上半年合併財報／公告揭露依 IAS 28 第 22 段認列 1,803,750 仟元投資損失，已達財務重大性。",
+            "businessDescription": "工程建設與土地開發相關業務；本次只保留已揭露投資損失，不延伸推導完整業務獲利。",
+            "financialImpact": "2026 年上半年認列投資損失 1,803,750 仟元。",
+            "strategicImpact": null,
+            "accountingTreatment": "依 IAS 28 第 22 段認列投資損失；完整會計處理以正式財報附註為準。"
+          }
+        ],
+        "limitations": [
+          "土地開發專案獨立收入與毛利拆分",
+          "其他部門內土地開發／投資性不動產與其他業務的單獨獲利橋接"
+        ]
+      }
+    },
+    {
+      "id": "industry_position",
+      "title": "產業鏈與競爭位置",
+      "chains": [
+        {
+          "id": "chain-an",
+          "name": "AN／丙烯腈鏈",
+          "businessGroupId": "an",
+          "companyPosition": "UPSTREAM",
+          "competitiveAdvantages": [
+            "具既有 AN 生產與產能基礎"
+          ],
+          "competitiveConstraints": [
+            "受原料價格、供需與新增產能影響"
+          ],
+          "competitors": [],
+          "upstream": "石化原料與能源成本；本包未建立供應商級名單。",
+          "companyRole": "生產 AN 及醋酸與附屬產品，官方揭露 AN 產能與部門收入。",
+          "downstream": "ABS、AF、AM、NBR 等下游應用。"
+        },
+        {
+          "id": "chain-cpl",
+          "name": "CPL／尼龍材料鏈",
+          "businessGroupId": "cpl",
+          "companyPosition": "UPSTREAM",
+          "competitiveAdvantages": [
+            "公司年報稱為台灣 CPL 生產者，並揭露產品與市占資料"
+          ],
+          "competitiveConstraints": [
+            "受 CPL／PA6 價差、需求循環與產線調整影響"
+          ],
+          "competitors": [],
+          "upstream": "石化原料與能源成本；本包未建立供應商級名單。",
+          "companyRole": "生產 CPL 及附屬產品，連結尼龍聚合與材料需求。",
+          "downstream": "台灣尼龍聚合業者、尼龍纖維與工程塑料應用。"
+        },
+        {
+          "id": "chain-asset-activation",
+          "name": "資產活化／土地開發鏈",
+          "businessGroupId": "asset-activation",
+          "companyPosition": "MIXED",
+          "competitiveAdvantages": [],
+          "competitiveConstraints": [
+            "法規、時程、資金與去化風險"
+          ],
+          "competitors": [],
+          "upstream": "土地、港區與開發條件；非製造供應鏈。",
+          "companyRole": "持有並推進資產活化與開發計畫，財務成果尚未拆分。",
+          "downstream": "開發／出租／處分成果需依各專案公告與財報驗證。"
+        }
+      ]
+    },
+    {
+      "id": "growth_and_risks",
+      "title": "成長驅動與主要風險",
+      "growthFactors": [
+        {
+          "id": "growth-an-demand",
+          "name": "AN 產能與需求改善",
+          "mechanism": "AN 產能利用率、下游需求與新增產能共同影響銷量與部門損益。",
+          "indicators": [
+            "AN 產能利用率",
+            "AN／下游產品價差",
+            "部門收入與損益"
+          ],
+          "horizon": "NEAR_TO_MEDIUM_TERM",
+          "relatedRiskIds": [
+            "risk-petrochemical-cycle",
+            "risk-new-capacity"
+          ],
+          "status": "READY"
+        },
+        {
+          "id": "growth-cpl-spread",
+          "name": "CPL／AN 供需與價差循環改善",
+          "mechanism": "CPL、PA6、AN 價格與原料成本的價差改善，可能帶動本業獲利。",
+          "indicators": [
+            "CPL／PA6 價差",
+            "AN 價格與原料成本",
+            "部門損益"
+          ],
+          "horizon": "CYCLICAL",
+          "relatedRiskIds": [
+            "risk-petrochemical-cycle",
+            "risk-new-capacity"
+          ],
+          "status": "READY"
+        },
+        {
+          "id": "growth-asset-activation",
+          "name": "資產活化與土地開發進度",
+          "mechanism": "土地、港區與其他資產若完成開發或處分，可能形成非本業價值釋放；現階段未拆出獨立收入與毛利。",
+          "indicators": [
+            "專案核准與施工進度",
+            "出租／處分公告",
+            "投資性不動產與其他部門財務揭露"
+          ],
+          "horizon": "MEDIUM_TO_LONG_TERM",
+          "relatedRiskIds": [
+            "risk-asset-execution",
+            "risk-liquidity"
+          ],
+          "status": "PARTIAL"
+        },
+        {
+          "id": "growth-high-value-materials",
+          "name": "高值化／新材料轉型",
+          "mechanism": "精細化工、新材料與高值化產品若形成量產與穩定客戶，可能降低單一石化循環依賴；目前仍需以專案進度與實際收入驗證。",
+          "indicators": [
+            "產品開發與量產進度",
+            "新材料收入與毛利",
+            "客戶導入與出貨"
+          ],
+          "horizon": "MEDIUM_TO_LONG_TERM",
+          "relatedRiskIds": [
+            "risk-transition-execution",
+            "risk-profitability-gap"
+          ],
+          "status": "PARTIAL"
+        }
+      ],
+      "riskFactors": [
+        {
+          "id": "risk-petrochemical-cycle",
+          "name": "石化價格與原料循環",
+          "mechanism": "原料、能源與產品價格波動會直接影響 AN／CPL 部門收入與損益。",
+          "indicators": [
+            "產品與原料價差",
+            "部門收入與損益",
+            "產能利用率"
+          ],
+          "horizon": "ONGOING_CYCLICAL",
+          "relatedGrowthIds": [
+            "growth-an-demand",
+            "growth-cpl-spread"
+          ],
+          "status": "READY"
+        },
+        {
+          "id": "risk-new-capacity",
+          "name": "同業新增產能與供過於求",
+          "mechanism": "大陸及區域新增產能可能壓低產品價格與利用率。",
+          "indicators": [
+            "區域新增產能",
+            "產品價格與價差",
+            "公司產能利用率"
+          ],
+          "horizon": "MEDIUM_TERM",
+          "relatedGrowthIds": [
+            "growth-an-demand",
+            "growth-cpl-spread"
+          ],
+          "status": "READY"
+        },
+        {
+          "id": "risk-transition-execution",
+          "name": "產線調整與轉型執行",
+          "mechanism": "CPL 產線調整、升級與高值化／新材料投資可能帶來停工、時程與投資執行風險。",
+          "indicators": [
+            "工程進度與停工時間",
+            "資本支出",
+            "新產品量產與收入"
+          ],
+          "horizon": "MEDIUM_TERM",
+          "relatedGrowthIds": [
+            "growth-high-value-materials"
+          ],
+          "status": "READY"
+        },
+        {
+          "id": "risk-asset-execution",
+          "name": "土地開發法規、時程與去化",
+          "mechanism": "開發案可能受到法規、核准、資金、施工與去化條件影響，且目前無獨立收入／毛利拆分。",
+          "indicators": [
+            "法規與核准進度",
+            "專案支出",
+            "出租／處分與財報揭露"
+          ],
+          "horizon": "MEDIUM_TO_LONG_TERM",
+          "relatedGrowthIds": [
+            "growth-asset-activation"
+          ],
+          "status": "READY"
+        },
+        {
+          "id": "risk-liquidity",
+          "name": "轉型投資與流動性壓力",
+          "mechanism": "非本業投資與開發支出可能提高資金需求；本包未建立完整專案現金流模型。",
+          "indicators": [
+            "資本支出與借款",
+            "營運現金流",
+            "投資性不動產與其他部門項目"
+          ],
+          "horizon": "MEDIUM_TO_LONG_TERM",
+          "relatedGrowthIds": [
+            "growth-asset-activation"
+          ],
+          "status": "PARTIAL"
+        },
+        {
+          "id": "risk-profitability-gap",
+          "name": "市場敘事與實際獲利落差",
+          "mechanism": "土地開發、新材料或市場題材若未轉化為可驗證收入與損益，估值敘事可能先於獲利實現。",
+          "indicators": [
+            "產品／部門收入與損益",
+            "專案收入與毛利",
+            "正式財報與管理層揭露"
+          ],
+          "horizon": "ONGOING",
+          "relatedGrowthIds": [
+            "growth-asset-activation",
+            "growth-high-value-materials"
+          ],
+          "status": "READY"
+        }
+      ]
+    },
+    {
+      "id": "financial_commentary",
+      "title": "財報與法說會補充",
+      "metrics": [
+        {
+          "id": "metric-revenue-h1-2026",
+          "label": "2026 上半年合併營業收入／外部客戶收入",
+          "value": 7979691,
+          "unit": "TWD_1000",
+          "currency": "TWD",
+          "period": "2026-H1",
+          "periodType": "HALF_YEAR",
+          "reportingBasis": "CONSOLIDATED_EXTERNAL_CUSTOMER_REVENUE_BY_OPERATING_DEPARTMENT",
+          "metricDefinition": "三個官方部門收入加總；僅代表此部門口徑，不等同法說會產品營收。",
+          "type": "FACT",
+          "status": "READY"
+        },
+        {
+          "id": "metric-gross-profit-h1-2026",
+          "label": "2026 上半年合併營業毛利（損）",
+          "value": -89641,
+          "unit": "TWD_1000",
+          "currency": "TWD",
+          "period": "2026-H1",
+          "periodType": "HALF_YEAR",
+          "reportingBasis": "CONSOLIDATED",
+          "metricDefinition": "合併營業毛利（損）；負值代表營業毛損。",
+          "type": "FACT",
+          "status": "READY"
+        },
+        {
+          "id": "metric-operating-profit-h1-2026",
+          "label": "2026 上半年合併營業利益（損）",
+          "value": -758749,
+          "unit": "TWD_1000",
+          "currency": "TWD",
+          "period": "2026-H1",
+          "periodType": "HALF_YEAR",
+          "reportingBasis": "CONSOLIDATED",
+          "metricDefinition": "合併營業利益（損）；負值代表營業損失。",
+          "type": "FACT",
+          "status": "READY"
+        },
+        {
+          "id": "metric-pretax-profit-h1-2026",
+          "label": "2026 上半年合併稅前淨利（損）",
+          "value": -1985639,
+          "unit": "TWD_1000",
+          "currency": "TWD",
+          "period": "2026-H1",
+          "periodType": "HALF_YEAR",
+          "reportingBasis": "CONSOLIDATED",
+          "metricDefinition": "合併稅前淨利（損）；負值代表稅前損失。",
+          "type": "FACT",
+          "status": "READY"
+        },
+        {
+          "id": "metric-net-profit-h1-2026",
+          "label": "2026 上半年合併本期淨利（損）",
+          "value": -1994090,
+          "unit": "TWD_1000",
+          "currency": "TWD",
+          "period": "2026-H1",
+          "periodType": "HALF_YEAR",
+          "reportingBasis": "CONSOLIDATED",
+          "metricDefinition": "合併本期淨利（損）；負值代表本期淨損。",
+          "type": "FACT",
+          "status": "READY"
+        },
+        {
+          "id": "metric-attributable-profit-h1-2026",
+          "label": "2026 上半年歸屬母公司業主淨利（損）",
+          "value": -1986324,
+          "unit": "TWD_1000",
+          "currency": "TWD",
+          "period": "2026-H1",
+          "periodType": "HALF_YEAR",
+          "reportingBasis": "CONSOLIDATED_ATTRIBUTABLE_TO_PARENT",
+          "metricDefinition": "歸屬母公司業主之本期淨利（損）；負值代表歸屬母公司業主淨損。",
+          "type": "FACT",
+          "status": "READY"
+        },
+        {
+          "id": "metric-eps-h1-2026",
+          "label": "2026 上半年基本每股盈餘（損）",
+          "value": -0.52,
+          "unit": "TWD_PER_SHARE",
+          "currency": "TWD",
+          "period": "2026-H1",
+          "periodType": "HALF_YEAR",
+          "reportingBasis": "CONSOLIDATED",
+          "metricDefinition": "合併基本每股盈餘（損）；負值代表每股損失。",
+          "type": "FACT",
+          "status": "READY"
+        },
+        {
+          "id": "metric-assets-2026-06-30",
+          "label": "2026 年 6 月 30 日期末資產總額",
+          "value": 124897130,
+          "unit": "TWD_1000",
+          "currency": "TWD",
+          "period": "2026-06-30",
+          "periodType": "AS_OF_DATE",
+          "reportingBasis": "CONSOLIDATED_BALANCE_SHEET",
+          "metricDefinition": "合併資產負債表期末資產總額。",
+          "type": "FACT",
+          "status": "READY"
+        },
+        {
+          "id": "metric-liabilities-2026-06-30",
+          "label": "2026 年 6 月 30 日期末負債總額",
+          "value": 49484140,
+          "unit": "TWD_1000",
+          "currency": "TWD",
+          "period": "2026-06-30",
+          "periodType": "AS_OF_DATE",
+          "reportingBasis": "CONSOLIDATED_BALANCE_SHEET",
+          "metricDefinition": "合併資產負債表期末負債總額。",
+          "type": "FACT",
+          "status": "READY"
+        },
+        {
+          "id": "metric-parent-equity-2026-06-30",
+          "label": "2026 年 6 月 30 日歸屬母公司業主權益",
+          "value": 75364344,
+          "unit": "TWD_1000",
+          "currency": "TWD",
+          "period": "2026-06-30",
+          "periodType": "AS_OF_DATE",
+          "reportingBasis": "CONSOLIDATED_BALANCE_SHEET",
+          "metricDefinition": "合併資產負債表期末歸屬母公司業主之權益。",
+          "type": "FACT",
+          "status": "READY"
+        },
+        {
+          "id": "metric-equity-method-loss-zhonghua-engineering-h1-2026",
+          "label": "2026 上半年中華工程股權投資損失",
+          "value": -1803750,
+          "unit": "TWD_1000",
+          "currency": "TWD",
+          "period": "2026-H1",
+          "periodType": "HALF_YEAR",
+          "reportingBasis": "OTHER_INVESTMENT_LOSS",
+          "metricDefinition": "依 IAS 28 第 22 段認列中華工程股權投資損失；不等同中華工程完整年度淨損。",
+          "type": "FACT",
+          "status": "PARTIAL"
+        }
+      ],
+      "managementTopics": [
+        {
+          "id": "management-h1-2026-product-mix",
+          "topic": "上半年產品營收與產能利用率",
+          "summary": "法說會揭露 CPL、PA6、AN、OPP、威名及子公司／其他的上半年產品營收與主要工廠產能利用率。",
+          "statementDate": "2026-09-11"
+        },
+        {
+          "id": "management-asset-activation",
+          "topic": "資產活化與高值化／新材料",
+          "summary": "公司說明土地資產活化、港區相關計畫、精細化工與新材料進度；這些屬管理層計畫，尚不等於已實現財務成果。",
+          "statementDate": "2026-09-11"
+        }
+      ],
+      "items": [],
+      "fullResearch": {
+        "revenueStructure": {
+          "v2": {
+            "summary": "2026 年上半年可同時保留官方財報部門收入與法說會產品營收，但兩者口徑不同，不互相加總或混作同一張圖。"
+          }
+        }
+      }
+    },
+    {
+      "id": "sources_and_limitations",
+      "title": "研究來源與資料限制",
+      "uncertainties": [
+        "土地開發專案獨立收入與毛利拆分",
+        "其他部門內土地開發／投資性不動產與其他業務的單獨獲利橋接",
+        "同業可比成本曲線",
+        "長約覆蓋率",
+        "單一產品別毛利率或獲利"
+      ],
+      "conflicts": [],
+      "gaps": [
+        {
+          "reason": "已查最新法說會與第二季季報；公司揭露土地資產、投資性不動產與其他部門資訊，但未拆出土地開發專案的獨立收入、成本或毛利。此欄位為非強制補充資料。"
+        },
+        {
+          "reason": "最新法說會有產業價格／價差與原物料趨勢，但未提供中石化與同業同口徑的每噸成本或產品毛利；本次不形成估算成本曲線，改列為可選比較資料。"
+        },
+        {
+          "reason": "年報只支持長期合作／固定出貨的質性描述；最新法說會與第二季季報未揭露長約占營收、出貨量或產能的比例。"
+        },
+        {
+          "reason": "最新第二季季報已揭露 AN／醋酸及附屬產品、CPL及附屬產品等產品群的部門損益，但未揭露 AN、CPL、PA6、OPP 各單一產品的毛利或營業利益；不能由產品營收占比反推。"
+        },
+        {
+          "reason": "研究候選尚未對應到 active 132-topic authority，保持 suggestedTopicId 為 null。"
+        }
+      ],
+      "sources": [
+        {
+          "type": "OFFICIAL_COMPANY_PROFILE",
+          "tier": "P2",
+          "publisher": "中國石油化學工業開發股份有限公司",
+          "documentDate": null,
+          "url": "https://www.cpdc.com.tw/cn/about_profile",
+          "id": "official-1"
+        },
+        {
+          "type": "OFFICIAL_IR_FAQ",
+          "tier": "P2",
+          "publisher": "中國石油化學工業開發股份有限公司",
+          "documentDate": null,
+          "url": "https://www.cpdc.com.tw/cn/ir_faq",
+          "id": "official-2"
+        },
+        {
+          "type": "OFFICIAL_TRANSFORMATION_NEWS",
+          "tier": "P2",
+          "publisher": "中國石油化學工業開發股份有限公司",
+          "documentDate": null,
+          "url": "https://www.cpdc.com.tw/cn/news_detail/2/119",
+          "id": "official-3"
+        },
+        {
+          "type": "OFFICIAL_CURRENT_NEWS_INDEX",
+          "tier": "P2",
+          "publisher": "中國石油化學工業開發股份有限公司",
+          "documentDate": null,
+          "url": "https://www.cpdc.com.tw/tw/",
+          "id": "official-4"
+        },
+        {
+          "type": "OFFICIAL_ANNUAL_REPORT",
+          "tier": "P2",
+          "publisher": "中國石油化學工業開發股份有限公司",
+          "documentDate": "2026-03-31",
+          "url": "https://www.cpdc.com.tw/uploads/2026_AGM/2025_1314_20260522F04_AR%20(CH)01.pdf",
+          "id": "official-5"
+        },
+        {
+          "type": "OFFICIAL_IR_CONFERENCE",
+          "tier": "P2",
+          "publisher": "中國石油化學工業開發股份有限公司／公開資訊觀測站",
+          "documentDate": "2026-09-11",
+          "url": "https://mopsov.twse.com.tw/nas/STR/131420260911M001.pdf",
+          "id": "official-6"
+        },
+        {
+          "type": "OFFICIAL_Q2_FINANCIAL_REPORT",
+          "tier": "P2",
+          "publisher": "臺灣證券交易所電子資料查詢作業／中國石油化學工業開發股份有限公司",
+          "documentDate": "2026-08-14",
+          "url": "https://doc.twse.com.tw/server-java/t57sb01?co_id=1314&colorchg=1&mtype=A&step=1&year=115",
+          "id": "official-7"
+        }
+      ]
+    }
+  ]
+}

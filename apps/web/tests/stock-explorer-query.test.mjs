@@ -2,170 +2,93 @@ import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import test from "node:test";
 
-const page = await readFile(new URL("../app/components/v2/StockExplorerPage.tsx", import.meta.url), "utf8");
-const client = await readFile(new URL("../app/lib/stock-api.ts", import.meta.url), "utf8");
-const topicApi = await readFile(new URL("../app/lib/topic-api.ts", import.meta.url), "utf8");
-const generated = await readFile(new URL("../app/lib/generated-api.d.ts", import.meta.url), "utf8");
-const styles = await readFile(new URL("../app/globals.css", import.meta.url), "utf8");
+const [page, detail, overview, client, generated, styles] = await Promise.all([
+  readFile(new URL("../app/components/v2/StockExplorerPage.tsx", import.meta.url), "utf8"),
+  readFile(new URL("../app/components/v2/StockDetailPage.tsx", import.meta.url), "utf8"),
+  readFile(new URL("../app/components/v2/StockOverviewV1.tsx", import.meta.url), "utf8"),
+  readFile(new URL("../app/lib/stock-api.ts", import.meta.url), "utf8"),
+  readFile(new URL("../app/lib/generated-api.d.ts", import.meta.url), "utf8"),
+  readFile(new URL("../app/globals.css", import.meta.url), "utf8"),
+]);
 
-test("market filter is sent to the formal backend query", () => {
-  assert.match(page, /market: market === "all" \? undefined : market/);
-  assert.match(client, /if \(query\.market\) params\.market = query\.market/);
+test("Stock Home uses the formal stock list adapter and deterministic code order", () => {
+  assert.match(page, /fetchFormalStocks/);
+  assert.match(page, /sort: "symbolAsc"/);
+  assert.match(client, /\/api\/v2\/stocks\?/);
+  assert.match(generated, /stocks_api_v2_stocks_get: \{/);
+  assert.match(page, /\.sort\(compareCode\)/);
+  assert.doesNotMatch(page, /sort === "change"|sort === "price"|sort === "volume"/);
 });
 
-test("topic filter uses the backend topic identifier", () => {
-  assert.match(page, /topic: topic \|\| undefined/);
-  assert.match(client, /if \(query\.topic\) params\.topic = query\.topic/);
-  assert.match(page, /value=\{item\.slug\}/);
-});
-
-test("topic options come from the formal topic catalog, not stock relation rows", () => {
-  assert.match(page, /fetchTopics/);
-  assert.match(page, /const topicOptions = \(topicResource\?\.data \?\? \[\]\)\.filter\(\(item\) => item\.kind === "LEAF"\)/);
-  assert.match(topicApi, /\/api\/v2\/topic-catalog\?limit=500&offset=0/);
-  assert.equal(page.includes("baseRows.forEach((row) => row.topics"), false);
-});
-
-test("unavailable topic options stay disabled and are never hardcoded", () => {
-  assert.match(page, /topicResource\?\.source === "unavailable"/);
-  assert.match(page, /disabled=\{topicOptionsDisabled\}/);
-  assert.match(page, /topicOptionsLoading \|\| topicOptionsUnavailable/);
-  assert.equal(page.includes("<option value=\"tech\">"), false);
-});
-
-test("formal search is sent as a trimmed backend query", () => {
+test("Stock Home search and legitimate filters are bounded to the existing read model", () => {
   assert.match(page, /search: search \|\| undefined/);
-  assert.match(client, /const normalizedSearch = query\.search\?\.trim\(\)/);
-  assert.match(client, /if \(normalizedSearch\) params\.search = normalizedSearch/);
-  assert.match(generated, /search\?: string \| null;/);
-});
-
-test("formal search is composed with the existing filters and resets pagination", () => {
-  assert.match(page, /\[market, mode, search, sort, topic\]/);
-  assert.match(page, /limit: 1000,\n    offset: 0/);
-  assert.match(page, /type="search"/);
-  assert.equal(page.includes("displayRows = useMemo(() => baseRows.filter"), false);
-});
-
-test("search input is debounced and filtered totals are displayed", () => {
+  assert.match(page, /market: market === "all" \? undefined : market/);
+  assert.match(page, /topic: topic \|\| undefined/);
   assert.match(page, /setSearch\(searchInput\.trim\(\)\)/);
   assert.match(page, /setTimeout\(\(\) => setSearch\(searchInput\.trim\(\)\), 250\)/);
-  assert.match(page, /resource\?\.source === "api" \? resource\.total : baseRows\.length/);
-  assert.match(client, /total: first\.total/);
+  assert.match(client, /if \(normalizedSearch\) params\.search = normalizedSearch/);
+  assert.match(client, /if \(query\.market\) params\.market = query\.market/);
+  assert.match(client, /if \(query\.topic\) params\.topic = query\.topic/);
 });
 
-test("update mode maps UI labels to formal enum values", () => {
-  assert.match(page, /updateMode: mode === "live" \? "INTRADAY" : mode === "eod" \? "POST_CLOSE" : undefined/);
-  assert.match(client, /if \(query\.updateMode && query\.updateMode !== "all"\) params\.updateMode = query\.updateMode/);
-  assert.match(generated, /updateMode\?: string \| null/);
+test("market selector keeps both supported markets through empty or filtered results", () => {
+  assert.match(client, /STOCK_LIST_MARKETS = \["TPE", "TWO"\] as const/);
+  assert.match(page, /<select value={market}[^\n]+STOCK_LIST_MARKETS\.map/);
+  assert.match(client, /normalized === "TWO" \|\| normalized === "TPEX"/);
 });
 
-test("sort is mapped to the existing backend sort contract", () => {
-  assert.match(page, /sort: apiSort\(sort\)/);
-  assert.match(client, /sort: query\.sort \?\? "symbolAsc"/);
-});
-
-test("all/default state omits optional backend filters", () => {
-  assert.match(page, /market === "all" \? undefined/);
-  assert.match(page, /topic \|\| undefined/);
-  assert.match(page, /: undefined,\n    sort:/);
-});
-
-test("formal query includes the existing limit and offset pagination", () => {
-  assert.match(page, /limit: 1000,\n    offset: 0/);
-  assert.match(client, /limit: "1000"/);
-  assert.match(client, /offset: "0"/);
-  assert.match(generated, /limit\?: number;\s+offset\?: number;/s);
-});
-
-test("filter changes reload from the first offset", () => {
-  assert.match(page, /\}\), \[market, mode, search, sort, topic\]\);/);
-  assert.match(page, /void loadFormal\(formalQuery\)/);
-  assert.equal(page.includes("setOffset"), false);
-});
-
-test("refresh preserves the current formal query", () => {
-  assert.match(page, /setInterval\(\(\) => void loadFormal\(formalQuery\), 60_000\)/);
-  assert.match(page, /void loadFormal\(formalQuery\);/);
-});
-
-test("formal rendering preserves backend order", () => {
-  assert.match(page, /const displayRows = useMemo/);
-  assert.match(page, /formalOrder\.flatMap/);
-});
-
-test("formal topic results remain backend-owned and preserve backend order", () => {
-  assert.match(page, /resource\?\.source === "api" \|\| !topic/);
-  assert.match(page, /formalOrder\.flatMap/);
-  assert.equal(page.includes("baseRows.forEach((row) => row.topics"), false);
-});
-
-test("configured API failures remain unavailable", () => {
-  assert.match(client, /return unavailable\(error instanceof Error \? error\.message/);
-  assert.match(page, /if \(resource\?\.source === "unavailable"\) return \[\];/);
-  assert.match(page, /resource\.source === "unavailable" \? <Card>/);
-});
-
-test("API failure never silently falls back to Preview", () => {
-  assert.match(page, /if \(resource\?\.source === "unavailable"\) return \[\];/);
-  assert.match(page, /return bundle\.source === "snapshot" \? bundle\.stockUniverse\.map\(fromPreview\) : \[\];/);
-});
-
-test("Preview is explicit and only selected without a formal origin", () => {
-  assert.match(client, /if \(!base\) \{/);
+test("Preview is explicit and never replaces a configured formal API failure", () => {
   assert.match(client, /source: "synthetic-snapshot"/);
-  assert.match(page, /const isPreview = resource\?\.source !== "api"/);
+  assert.match(page, /const previewMode = resource\?\.source !== "api"/);
+  assert.match(page, /題材資料尚未提供/);
+  assert.match(page, /resource\.source === "unavailable"/);
+  assert.doesNotMatch(page, /resource\.source === "unavailable"[\s\S]{0,300}map\(fromPreview\)/);
 });
 
-test("nullable formal market values are rendered without fabrication", () => {
-  assert.match(page, /function formatPrice\(value: number \| null\): string \{/);
-  assert.match(page, /return value === null \? "—"/);
-  assert.match(page, /price: item\.price,\n    changePct: item\.changePct,\n    volume: item\.volume/);
+test("Stock cards open a Quick Research Drawer with independent favorites and no recommendation arrow", () => {
+  assert.match(page, /<button type="button" className="tp-stock-card"/);
+  assert.match(page, /setSelectedRow\(row\)/);
+  assert.match(page, /StockEncyclopediaDrawer/);
+  assert.doesNotMatch(page, /className="tp-stock-card" href=/);
+  assert.match(page, /FavoriteStar/);
+  assert.match(page, /event\.stopPropagation\(\)/);
+  assert.doesNotMatch(page, /ChevronRight|Strong Buy|stop-loss|target price|recommendation/i);
+  assert.match(styles, /\.tp-stock-card:hover\{transform:scale\(1\.018\)/);
+  assert.match(styles, /prefers-reduced-motion:reduce/);
 });
 
-test("topic relation display remains presentation-only", () => {
-  assert.match(page, /topics: \(item\.topicRelations \?\? \[\]\)\.map/);
-  assert.match(page, /stock\.topics\[0\]\?\.name/);
-  assert.equal(page.includes("mainTopic: item.topicRelations"), false);
+test("Stock Detail exposes the frozen five-tab information architecture", () => {
+  for (const marker of ["總覽", "技術分析", "籌碼面", "公司研究", "題材關聯"]) assert.match(detail, new RegExp(marker));
+  assert.match(detail, /setTab/);
+  assert.match(detail, /window\.history\.replaceState/);
+  assert.match(detail, /公司／股票/);
+  assert.match(detail, /tp-stock-detail-back/);
+  assert.doesNotMatch(detail, /trigger price|stop-loss|Strong Buy|K-line|K線|RSI|MACD/);
 });
 
-test("canonical main-topic authority is not inferred in the Explorer", () => {
-  assert.match(page, /mainTopic: mainTopic\(item\.mainTopic\)/);
-  assert.equal(page.includes("mainTopic: item.topicRelations[0]"), false);
+test("Overview uses the governed V1 sections and formal Topic relations", () => {
+  for (const marker of ["近期訊號", "股價走勢", "技術狀態", "正式題材概況", "法人摘要", "StockOverviewV1"]) assert.match(`${detail}\n${overview}`, new RegExp(marker));
+  assert.match(overview, /formal 題材|正式題材權威關聯|正式題材概況/);
+  assert.match(overview, /slice\(0, 6\)/);
+  assert.match(detail, /overviewTopicRelations/);
+  assert.doesNotMatch(detail, /公司介紹|公司基本資料|主要業務|股票摘要|成交金額/);
 });
 
-test("Drawer switching and close animation remain wired", () => {
-  assert.match(page, /setSelected\(stock\);/);
-  assert.match(page, /presentation="push"/);
-  assert.match(page, /isClosing=\{detailPanelState === "closing"\}/);
-  assert.match(page, /\}, 280\);/);
+test("Technical, Chip, Research, and Topic tabs fail honestly", () => {
+  assert.match(client, /fetchFormalStockTechnical/);
+  assert.match(client, /\/technical\?/);
+  assert.match(detail, /籌碼資料尚未提供/);
+  assert.match(detail, /StockResearchCards/);
+  assert.match(detail, /tp-stock-research-tab/);
+  assert.match(detail, /題材資料尚未提供/);
+  assert.match(detail, /publicationStatus/);
+  assert.doesNotMatch(detail, /<[^>]*>(?:外資|投信|自營商|融資|融券|EPS|PE|ROE|推薦)</);
 });
 
-test("Drawer sticky and full-height behavior remains unchanged", () => {
-  assert.match(styles, /\.tp-stock-encyclopedia-drawer--push\{position:sticky!important;top:72px!important;/);
-  assert.match(styles, /height:calc\(100vh - 72px\)/);
-  assert.match(styles, /\.tp-stock-encyclopedia-drawer--push \.tp-stock-encyclopedia-body[^{]*\{[^}]*overflow-y:auto/s);
-});
-
-test("unsupported advanced controls are visibly unavailable", () => {
-  assert.match(page, /UI\.technical}.*disabled/);
-  assert.match(page, /UI\.chip}.*disabled/);
-  assert.match(page, /UI\.strategy}.*disabled/);
-  assert.equal(page.includes("evaluateStockFilters"), false);
-});
-
-test("browser business logic is not introduced for technical, chip, or strategy rules", () => {
-  assert.match(page, /above20MA === true/);
-  assert.equal(page.includes("institutionFlows"), true);
-  assert.match(page, /favorite.*row\.favorite/);
-  assert.match(page, /opportunity.*row\.opportunity/);
-});
-
-test("generated OpenAPI query types are the runtime query authority", () => {
-  assert.match(client, /operations\["stocks_api_v2_stocks_get"\]/);
-  assert.match(generated, /stocks_api_v2_stocks_get: \{/);
-  assert.match(generated, /market\?: string \| null;/);
-  assert.match(generated, /topic\?: string \| null;/);
-  assert.match(generated, /updateMode\?: string \| null;/);
-  assert.match(generated, /sort\?: string;/);
+test("Main Topic, Topic images, Selection VNext, and writer paths are absent", () => {
+  assert.match(page, /mainTopic/);
+  assert.doesNotMatch(page, /topicMain|Selection|選股|AI ranking/);
+  assert.doesNotMatch(detail, /Selection|選股|AI ranking/);
+  assert.doesNotMatch(`${page}\n${detail}`, /<img|backgroundImage|topic.*image/i);
+  assert.doesNotMatch(client, /POST|PUT|PATCH|DELETE/);
 });

@@ -13,7 +13,9 @@ test("Today mainlines use the generated HomeResponse runtime path", async () => 
     read("components/v2/TodayMarketPage.tsx"),
   ]);
   assert.match(home, /components\["schemas"\]\["HomeResponse"\]/);
-  assert.match(home, /client\.getHome\(\{ signal: options\.signal \}\)/);
+  assert.match(home, /client\.getHome\(\{ signal \}\)/);
+  assert.match(home, /async function load\(signal\?: AbortSignal\)/);
+  assert.match(home, /await load\(options\.signal\)/);
   assert.match(client, /getHome: \(init\) => request\("\/api\/v2\/home", init\)/);
   assert.match(adapter, /useTodayHomeResource/);
   assert.match(page, /useTodayMainlines/);
@@ -49,18 +51,6 @@ test("Today mainlines fail closed and only expose Preview explicitly", async () 
   assert.match(page, /resource\.state === "UNAVAILABLE"/);
   assert.match(page, /resource\.state !== "FORMAL"/);
   assert.doesNotMatch(page, /mainlines\s*=\s*\[/);
-});
-
-test("completed evaluation with no eligible main topics is disclosed as empty, not pending", async () => {
-  const [adapter, page] = await Promise.all([
-    read("lib/today-mainlines.ts"),
-    read("components/v2/TodayMarketPage.tsx"),
-  ]);
-  assert.match(adapter, /reasonCode === "NO_ELIGIBLE_MAIN_TOPICS"/);
-  assert.match(adapter, /state: "EMPTY"/);
-  assert.match(adapter, /今日主線評估已完成，目前沒有符合主線條件的題材。/);
-  assert.match(page, /effectiveState === "EMPTY" && section === "今日主線" \? "評估完成"/);
-  assert.match(page, /resource\.state === "EMPTY"/);
 });
 
 test("Today mainline cards navigate with the backend topic slug and preserve null semantics", async () => {

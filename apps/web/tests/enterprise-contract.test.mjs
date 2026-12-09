@@ -12,14 +12,9 @@ test("the original UI adapter accepts normalized FastAPI fields", async () => {
   assert.match(adapter, /FastAPI \/ PostgreSQL read model/);
 });
 
-test("the committed fallback is reproducible and contains all six strategy IDs", async () => {
-  const snapshot = JSON.parse(await readFile(new URL("lib/web_snapshot.json", app), "utf8"));
-  assert.deepEqual(snapshot.strategyRegistry.strategies.map((item) => item.strategyId).sort(), ["BB", "KD", "MAS", "MAV", "PB", "TMC"]);
-  assert.equal(snapshot.strategyCandidates.length, 6);
-  assert.equal(snapshot.strategyPerformance.length, 6);
-  const histories = snapshot.topicStrengthHistory.filter((item) => item.points.length > 0);
-  assert.equal(histories.length, 3);
-  assert.ok(histories.every((item) => item.points.length === 14));
+test("the retired four-stock snapshot is absent", async () => {
+  await assert.rejects(readFile(new URL("lib/web_snapshot.json", app)), { code: "ENOENT" });
+  await assert.rejects(readFile(new URL("../public/data/web_snapshot.json", import.meta.url)), { code: "ENOENT" });
 });
 
 test("public source does not point at the private R2 or AI workers", async () => {

@@ -1,14 +1,12 @@
-// WEB-DATA-002 前端資料存取層（雙軌：snapshot 優先，缺則 fallback 到 data.ts mock）。
+// WEB-DATA-002 前端資料存取層（正式 API 優先，缺則 fallback 到 data.ts mock）。
 //
 // 設計：
 //   - 頁面「不直接 import ../data」，改呼叫 getHomeData() / getWatchlistData()。
-//   - snapshot 來源為 build 時 bundle 的 app/lib/web_snapshot.json（由 tools/export_web_snapshot.py 產生、
-//     並發布到 public/data/web_snapshot.json）。
+//   - 舊的 bundled snapshot 已退役；正式 Preview 不再讀取本地 JSON 市場資料。
 //   - build-time snapshot 僅供 SSR 初始資料；runtime API 失敗時不得把舊資料當成 LIVE。
 //   - 仍屬 mock 的區塊（題材 / 新聞 / 近觸發卡片）由本層 re-export，維持單一資料入口。
 //   - FRONTEND-SNAPSHOT-API-001：前端走可注入的獨立 snapshot API；不依賴 Sites runtime binding。
 
-import rawSnapshotJson from "./web_snapshot.json";
 import {
   marketIndices as mockMarketIndices,
   news as mockNews,
@@ -133,7 +131,10 @@ async function resolveSnapshotApiUrl(url?: string | null): Promise<string> {
   return resolved;
 }
 
-const rawSnapshot = rawSnapshotJson as unknown as RawSnapshot;
+// The previous enterprise-db-001 / DEMO-* snapshot was removed. Formal
+// Preview data comes from the FastAPI read model; no stale JSON fallback may
+// masquerade as the current market.
+const rawSnapshot: RawSnapshot = {};
 const SNAPSHOT_USABLE = isSnapshotUsable(rawSnapshot);
 
 const MOCK_FRESHNESS: Freshness = {
@@ -312,7 +313,7 @@ export function isUsingSnapshot(): boolean {
   return SNAPSHOT_USABLE;
 }
 
-// 目前（build 時 bundle 的 snapshot）資料品質，供品質面板初始顯示。
+// 目前 bundled baseline 的資料品質，供品質面板初始顯示。
 export function getQualityPanelData(): QualityPanelData {
   if (SNAPSHOT_USABLE) {
     return { source: "snapshot", freshness: toFreshness(rawSnapshot), quality: toQualityView(rawSnapshot) };
@@ -429,7 +430,7 @@ export function buildBundleFromRaw(raw: RawSnapshot): SnapshotBundle {
   };
 }
 
-// build 時 bundle 的 snapshot 組出的初始整包資料（SSR / 首次載入 / fetch 失敗時的 fallback）。
+// bundled baseline 組出的初始整包資料（SSR / 首次載入 / fetch 失敗時的 fallback）。
 export function getBundledBundle(): SnapshotBundle {
   return SNAPSHOT_USABLE ? buildBundleFromRaw(rawSnapshot) : mockBundle();
 }
