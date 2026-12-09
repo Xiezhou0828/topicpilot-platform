@@ -196,6 +196,14 @@ def test_daily_focus_scope_detected_by_real_normalizer(monkeypatch, original, fa
         def in_transaction(self):
             return True
 
+    class CorrectedOnlySchema:
+        @staticmethod
+        def model_validate(payload):
+            # This validation would reject the deployed partial parent on an
+            # older checkout. The parent must never be passed through it.
+            assert payload["marketOverview"]["trackedStockCount"] is not None
+
+    monkeypatch.setattr(operation, "HomeResponse", CorrectedOnlySchema)
     assert operation.daily_focus_diff(SessionDouble(), corrected)["dailyFocusChanged"] is True
 
 

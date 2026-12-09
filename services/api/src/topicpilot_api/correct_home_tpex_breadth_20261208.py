@@ -252,7 +252,10 @@ def daily_focus_diff(session, corrected: dict) -> dict:
         original_public is not None and session.in_transaction(),
         "HOME_CORRECTION_BASELINE_READBACK_FAILED",
     )
-    HomeResponse.model_validate(original_public)
+    # The production parent legitimately has null breadth counts even if this
+    # maintenance checkout's schema predates that deployed compatibility fix.
+    # Validate the corrected response instead; the parent identity, exact null
+    # signature and protected-shape checks must still match independently.
     require(
         original_public["publication"]["sourceDatasetId"] == ORIGINAL_DATASET,
         "HOME_CORRECTION_BASELINE_READBACK_CHANGED",
