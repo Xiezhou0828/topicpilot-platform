@@ -243,6 +243,7 @@ def test_apply_hard_blocks_on_daily_focus_drift_before_any_insert(monkeypatch, o
         published_at=CLOSE,
         payload=original,
         source_dataset_id=operation.ORIGINAL_DATASET,
+        publication_state="PUBLISHED",
     )
     sections = [SimpleNamespace(section_key=key) for key in operation.SECTION_KEYS]
     failed_fact = SimpleNamespace(
@@ -501,6 +502,8 @@ def test_disposable_postgres_atomic_apply_and_rollback(monkeypatch, original, fa
             session.add_all([parent, record(date(2026, 12, 7), older, original)])
             session.flush()
             parent_id = parent.id
+            parent_metadata = operation.copied_columns(parent)
+            parent_updated_at = parent.updated_at
             for key in operation.SECTION_KEYS:
                 session.add(
                     section(
@@ -536,6 +539,8 @@ def test_disposable_postgres_atomic_apply_and_rollback(monkeypatch, original, fa
             dry = operation.run(session, fact, apply=False)
             assert session.scalar(text("SHOW transaction_read_only")) == "on"
         assert dry["status"] == "DRY_RUN"
+        assert dry["originalPublicationState"] == "PUBLISHED"
+        assert dry["plannedOriginalPublicationState"] == "SUPERSEDED"
         assert dry["trackedStockCount"] == 1987 and dry["dailyFocusScopeAllowed"]
         assert snapshot() == initial
 
@@ -554,6 +559,8 @@ def test_disposable_postgres_atomic_apply_and_rollback(monkeypatch, original, fa
                 operation.run(session, fact, apply=True)
         assert operation.verify_readback is readback
         assert snapshot() == initial
+        with Session(engine) as session:
+            assert session.get(publication, parent_id).publication_state == "PUBLISHED"
 
         def run_writer():
             with Session(engine) as session, session.begin():
@@ -569,7 +576,18 @@ def test_disposable_postgres_atomic_apply_and_rollback(monkeypatch, original, fa
         with Session(engine) as session, session.begin():
             archived = session.get(publication, parent_id)
             assert archived.payload == original
-            assert archived.publication_state == "PUBLISHED"
+            assert archived.publication_state == "SUPERSEDED"
+            assert archived.updated_at == parent_updated_at
+            assert operation.copied_columns(archived) == {
+                **parent_metadata,
+                "publication_state": "SUPERSEDED",
+            }
+            active_history = reader._read_signal_home_history(session, date(2026, 12, 9))
+            assert [item["tradingDate"] for item in active_history] == [
+                operation.DAY,
+                date(2026, 12, 7),
+            ]
+            assert active_history[0]["marketOverview"]["trackedStockCount"] == 1987
             public = reader.read_latest_home_publication(session, trading_date=operation.DAY)
             assert public["publication"]["sourceDatasetId"] == operation.CORRECTED_DATASET
             assert public["marketOverview"]["breadth"][0] == overview["breadth"][0] | {

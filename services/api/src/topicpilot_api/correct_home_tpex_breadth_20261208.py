@@ -358,7 +358,7 @@ def run(session, fact: MarketAggregateResult, *, apply: bool) -> dict:
         day.where(
             HomePublication.source_dataset_id == ORIGINAL_DATASET,
             HomePublication.source_run_id == ORIGINAL_RUN,
-            HomePublication.publication_state == "PUBLISHED",
+            HomePublication.publication_state.in_(("PUBLISHED", "SUPERSEDED")),
         )
     ).one_or_none()
     require(original is not None, "HOME_ORIGINAL_PUBLICATION_NOT_FOUND")
@@ -374,10 +374,18 @@ def run(session, fact: MarketAggregateResult, *, apply: bool) -> dict:
     require(original.published_at is not None, "HOME_ORIGINAL_PUBLICATION_NOT_DATED")
     stamp = max(datetime.now(UTC), original.published_at + timedelta(microseconds=1))
     corrected = build_correction(original.payload, fact, stamp)
-    result = {"tradingDate": DAY.isoformat(), "market": "TWO", "sourceDatasetId": CORRECTED_DATASET}
+    result = {
+        "tradingDate": DAY.isoformat(),
+        "market": "TWO",
+        "sourceDatasetId": CORRECTED_DATASET,
+        "originalPublicationId": str(original.id),
+        "originalPublicationState": original.publication_state,
+        "plannedOriginalPublicationState": "SUPERSEDED",
+    }
     if latest.source_dataset_id == CORRECTED_DATASET:
         require(
             latest.publication_state == "PUBLISHED"
+            and original.publication_state == "SUPERSEDED"
             and latest.source_run_id == ORIGINAL_RUN
             and latest.publication_version == original.publication_version,
             "HOME_CORRECTION_EXISTING_PUBLICATION_MISMATCH",
@@ -406,7 +414,10 @@ def run(session, fact: MarketAggregateResult, *, apply: bool) -> dict:
             "publicationId": str(latest.id),
             "dailyFocusHash": digest,
         }
-    require(latest.id == original.id, "HOME_ORIGINAL_NOT_LATEST_FOR_TARGET_DATE")
+    require(
+        latest.id == original.id and original.publication_state == "PUBLISHED",
+        "HOME_ORIGINAL_NOT_LATEST_FOR_TARGET_DATE",
+    )
     sections = session.scalars(
         select(HomePublicationSection).where(HomePublicationSection.publication_id == original.id)
     ).all()
@@ -465,11 +476,38 @@ def run(session, fact: MarketAggregateResult, *, apply: bool) -> dict:
             )
         session.add(HomeMarketFact(publication_id=publication.id, **values))
     session.flush()
+    # Use a single-column CAS, not an ORM UPDATE that also bumps updated_at.
+    # The lock protects against concurrent Home inserts and state transitions.
+    superseded_id = session.scalar(
+        text(
+            """
+            UPDATE topicpilot.home_publications
+            SET publication_state = 'SUPERSEDED'
+            WHERE id = :id
+              AND trading_date = :day
+              AND source_dataset_id = :dataset
+              AND source_run_id = :run
+              AND publication_state = 'PUBLISHED'
+            RETURNING id
+            """
+        ),
+        {"id": original.id, "day": DAY, "dataset": ORIGINAL_DATASET, "run": ORIGINAL_RUN},
+    )
+    require(superseded_id == original.id, "HOME_ORIGINAL_SUPERSESSION_CAS_MISMATCH")
+    session.expire(original, ["publication_state"])
+    require(
+        original.publication_state == "SUPERSEDED", "HOME_ORIGINAL_SUPERSESSION_READBACK_FAILED"
+    )
     require(
         verify_readback(session, corrected) == diff["dailyFocusHash"],
         "HOME_CORRECTION_DAILY_FOCUS_POST_INSERT_MISMATCH",
     )
-    return {**result, "status": "APPLIED", "publicationId": str(publication.id)}
+    return {
+        **result,
+        "status": "APPLIED",
+        "publicationId": str(publication.id),
+        "originalPublicationState": "SUPERSEDED",
+    }
 
 
 def main(argv=None) -> int:
