@@ -3,25 +3,20 @@ import { readFile } from "node:fs/promises";
 import test from "node:test";
 
 const app = new URL("../app/", import.meta.url);
-const root = new URL("../../../", import.meta.url);
 const read = (path) => readFile(new URL(path, app), "utf8");
-const readRoot = (path) => readFile(new URL(path, root), "utf8");
 
-test("Preview Review zero-argument defaults are real, read-only, iterative, and port 4317", async () => {
-  const [runner, config, packageJson, readme] = await Promise.all([
-    readRoot("infra/scripts/preview_review.mjs"),
-    readRoot("infra/scripts/preview_review_config.mjs"),
-    readRoot("package.json"),
-    readRoot("README.md"),
-  ]);
-  assert.match(runner, /DEFAULT_PREVIEW_REVIEW_PORT/);
-  assert.match(runner, /DEFAULT_READ_ONLY_API_ORIGIN/);
-  assert.match(config, /DEFAULT_PREVIEW_REVIEW_PORT = 4317/);
-  assert.match(config, /DEFAULT_READ_ONLY_API_ORIGIN/);
-  assert.match(packageJson, /"preview:review": "node infra\/scripts\/preview_review\.mjs"/);
-  assert.match(readme, /npm run preview:review/);
-  assert.match(readme, /localhost:4317/);
-  assert.match(readme, /read-only proxy/);
+test("the app's local Preview transport allows only public read methods and paths", async () => {
+  const { isReadOnlyPreviewMethod, isAllowedPreviewProxyPath, normalizeReadOnlyApiOrigin } =
+    await import("../preview_proxy.mjs");
+  assert.equal(isReadOnlyPreviewMethod("GET"), true);
+  assert.equal(isReadOnlyPreviewMethod("HEAD"), true);
+  for (const method of ["POST", "PATCH", "DELETE"]) {
+    assert.equal(isReadOnlyPreviewMethod(method), false);
+  }
+  assert.equal(isAllowedPreviewProxyPath("/api/v2/home"), true);
+  assert.equal(isAllowedPreviewProxyPath("/api/admin"), false);
+  assert.equal(normalizeReadOnlyApiOrigin("https://topicpilot-api.onrender.com"), "https://topicpilot-api.onrender.com");
+  assert.throws(() => normalizeReadOnlyApiOrigin("https://user:password@example.com"));
 });
 
 test("Overview owns the view switch, bounded lanes, and full-width discovery", async () => {
