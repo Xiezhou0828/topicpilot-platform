@@ -355,3 +355,251 @@ def test_apply_rejects_a_later_published_envelope_before_reading_base(fact):
 
     with pytest.raises(ValueError, match="HOME_CORRECTION_LATER_DATE_ALREADY_PUBLISHED"):
         operation.run(WriterDouble(), fact, apply=True)
+
+
+@pytest.mark.postgres
+def test_disposable_postgres_atomic_apply_and_rollback(monkeypatch, original, fact):
+    import os
+    from concurrent.futures import ThreadPoolExecutor
+
+    from sqlalchemy import create_engine, delete, func, inspect, select, text
+    from sqlalchemy.engine import make_url
+    from sqlalchemy.orm import Session
+
+    from topicpilot_api import home_v2_publication as reader
+
+    db_url = os.environ.get("TOPICPILOT_CORRECTION_SANDBOX_URL")
+    if db_url is None:
+        pytest.skip("requires explicit TopicPilot correction sandbox URL")
+    url = make_url(db_url)
+    assert (url.drivername, url.host, url.port, url.database, url.username) == (
+        "postgresql+psycopg",
+        "127.0.0.1",
+        54892,
+        "topicpilot_sandbox",
+        "tp_test",
+    )
+    assert not url.query, "sandbox URL must not redirect to another host"
+    engine = create_engine(url, isolation_level="READ COMMITTED", hide_parameters=True)
+    publication, section, market_fact = (
+        operation.HomePublication,
+        operation.HomePublicationSection,
+        operation.HomeMarketFact,
+    )
+    for name, implementation in (
+        ("_read_formal_topic_signal_rows", lambda *_: []),
+        ("_read_home_institutional_flow", lambda *_: None),
+        ("_read_previous_session_turnover", lambda *_: None),
+    ):
+        monkeypatch.setattr(reader, name, implementation)
+        if hasattr(operation, name):
+            monkeypatch.setattr(operation, name, implementation)
+    monkeypatch.setattr(reader, "_breadth", lambda *_: ([], None, []))
+    # Keep the actual date-scoped public reader and signal normalizer.
+    # Skip only their source-table enrichments not needed by this synthetic model.
+    monkeypatch.setattr(reader, "_signal_history_with_authority", lambda *_, **_kw: [])
+    monkeypatch.setattr(operation, "_signal_history_with_authority", lambda *_, **_kw: [])
+    overview = original["marketOverview"]
+    tpe = overview["breadth"][0]
+    for item in overview["breadth"]:
+        item["coverage"]["universeLabel"] = "synthetic formal market universe"
+    tpe.update(eligible=1087, observed=1073, advance=795, decline=214, flat=64, unavailable=14)
+    overview["indices"] = [
+        {
+            "market": code,
+            "indexCode": code,
+            "indexName": code,
+            "tradingDate": "2026-12-08",
+            "value": 101.25,
+            "previousClose": 100,
+            "change": rate,
+            "changePct": rate,
+            "asOf": CLOSE.isoformat(),
+            "status": "AVAILABLE",
+        }
+        for code, rate in (("TPE", 0.06), ("TWO", 1.25))
+    ]
+    overview["distribution"] = {
+        "market": "TPE+TWO",
+        "status": "PARTIAL",
+        "eligible": 3,
+        "excluded": 1,
+        "buckets": [],
+        "coverage": {"synthetic": True},
+        "asOf": CLOSE.isoformat(),
+        "source": "synthetic",
+    }
+    overview["turnover"] = [
+        {
+            "market": code,
+            "tradingDate": "2026-12-08",
+            "value": value,
+            "currency": "TWD",
+            "unit": "TWD",
+            "scale": 0,
+            "asOf": CLOSE.isoformat(),
+            "status": "AVAILABLE" if value else "UNAVAILABLE",
+        }
+        for code, value in (("TPE", 123456.0), ("TWO", None))
+    ]
+
+    older = "synthetic-pg-integration-older"
+    later = "synthetic-pg-integration-later"
+    test_ids = [older, later, operation.ORIGINAL_DATASET, operation.CORRECTED_DATASET]
+
+    def record(target, dataset, payload, state="PUBLISHED"):
+        return publication(
+            trading_date=target,
+            as_of_at=CLOSE,
+            generated_at=CLOSE,
+            published_at=CLOSE,
+            publication_state=state,
+            publication_version=original["publication"]["version"],
+            source_run_id=operation.ORIGINAL_RUN,
+            source_dataset_id=dataset,
+            lineage_hash="synthetic",
+            completeness=payload["publication"]["completeness"],
+            payload=payload,
+        )
+
+    def snapshot():
+        with Session(engine) as session:
+            return tuple(
+                session.scalar(select(func.count()).select_from(model))
+                for model in (publication, section, market_fact)
+            )
+
+    try:
+        with engine.begin() as db:
+            assert db.scalar(text("SELECT current_database()")) == "topicpilot_sandbox"
+            assert db.scalar(text("SELECT current_user")) == "tp_test"
+            db.execute(text("CREATE SCHEMA IF NOT EXISTS topicpilot"))
+            publication.metadata.create_all(
+                db, tables=[publication.__table__, section.__table__, market_fact.__table__]
+            )
+            db.execute(
+                text(
+                    "CREATE TABLE IF NOT EXISTS public.alembic_version "
+                    "(version_num varchar(255) primary key)"
+                )
+            )
+            db.execute(
+                text(
+                    "INSERT INTO public.alembic_version VALUES (:revision) ON CONFLICT DO NOTHING"
+                ),
+                {"revision": operation.MIGRATION},
+            )
+            assert db.execute(
+                text("SELECT version_num FROM public.alembic_version")
+            ).scalars().all() == [
+                operation.MIGRATION,
+            ]
+            # Cleanup is restricted to the four fixed synthetic test identities.
+            db.execute(delete(publication).where(publication.source_dataset_id.in_(test_ids)))
+        with Session(engine) as session, session.begin():
+            parent = record(operation.DAY, operation.ORIGINAL_DATASET, original)
+            session.add_all([parent, record(date(2026, 12, 7), older, original)])
+            session.flush()
+            parent_id = parent.id
+            for key in operation.SECTION_KEYS:
+                session.add(
+                    section(
+                        publication_id=parent_id,
+                        section_key=key,
+                        status="PARTIAL",
+                        data_date=operation.DAY,
+                        as_of_at=CLOSE,
+                        source="synthetic",
+                        payload=overview if key == "marketOverview" else {"items": []},
+                    )
+                )
+            for row in overview["breadth"]:
+                session.add(
+                    market_fact(
+                        publication_id=parent_id,
+                        fact_type="BREADTH",
+                        market=row["market"],
+                        trading_date=operation.DAY,
+                        session="CLOSE",
+                        as_of_at=CLOSE,
+                        source="synthetic",
+                        lineage="synthetic",
+                        publication_state="PUBLISHED" if row["observed"] else "UNAVAILABLE",
+                        reason_code=None if row["observed"] else "NO_FORMAL_MARKET_BREADTH",
+                        coverage=row["coverage"],
+                    )
+                )
+
+        initial = snapshot()
+        assert initial == (2, len(operation.SECTION_KEYS), 2)
+        with Session(engine) as session, session.begin():
+            dry = operation.run(session, fact, apply=False)
+            assert session.scalar(text("SHOW transaction_read_only")) == "on"
+        assert dry["status"] == "DRY_RUN"
+        assert dry["trackedStockCount"] == 1987 and dry["dailyFocusScopeAllowed"]
+        assert snapshot() == initial
+
+        readback = operation.verify_readback
+
+        def fail_revalidation(*_args):
+            raise ValueError("synthetic forced final verification failure")
+
+        with monkeypatch.context() as scoped:
+            scoped.setattr(operation, "verify_readback", fail_revalidation)
+            with (
+                pytest.raises(ValueError, match="synthetic forced final verification failure"),
+                Session(engine) as session,
+                session.begin(),
+            ):
+                operation.run(session, fact, apply=True)
+        assert operation.verify_readback is readback
+        assert snapshot() == initial
+
+        def run_writer():
+            with Session(engine) as session, session.begin():
+                return operation.run(session, fact, apply=True)
+
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            results = list(pool.map(lambda _: run_writer(), range(2)))
+        assert {result["status"] for result in results} == {"APPLIED", "IDEMPOTENT"}
+        assert len({result["publicationId"] for result in results}) == 1
+        assert len({result["dailyFocusHash"] for result in results}) == 1
+        assert snapshot() == (3, 2 * len(operation.SECTION_KEYS), 4)
+
+        with Session(engine) as session, session.begin():
+            archived = session.get(publication, parent_id)
+            assert archived.payload == original
+            assert archived.publication_state == "PUBLISHED"
+            public = reader.read_latest_home_publication(session, trading_date=operation.DAY)
+            assert public["publication"]["sourceDatasetId"] == operation.CORRECTED_DATASET
+            assert public["marketOverview"]["breadth"][0] == overview["breadth"][0] | {
+                "coverage": {
+                    **overview["breadth"][0]["coverage"],
+                    "universeLabel": public["marketOverview"]["breadth"][0]["coverage"][
+                        "universeLabel"
+                    ],
+                }
+            }
+            for key in ("indices", "turnover", "distribution"):
+                assert public["marketOverview"][key] == overview[key]
+            assert public["dailyFocus"]["headline"] == operation.EXPECTED_HEADLINE
+            assert (
+                public["dailyFocus"]["signals"] and public["mainTopics"] == original["mainTopics"]
+            )
+            assert operation.run(session, fact, apply=True)["status"] == "IDEMPOTENT"
+
+        with Session(engine) as session, session.begin():
+            session.add(record(date(2026, 12, 9), later, original, state="UNAVAILABLE"))
+        with (
+            pytest.raises(ValueError, match="HOME_CORRECTION_LATER_DATE_ALREADY_PUBLISHED"),
+            Session(engine) as session,
+            session.begin(),
+        ):
+            operation.run(session, fact, apply=True)
+        assert snapshot() == (4, 2 * len(operation.SECTION_KEYS), 4)
+    finally:
+        with engine.begin() as db:
+            assert db.scalar(text("SELECT current_database()")) == "topicpilot_sandbox"
+            if inspect(db).has_table("home_publications", schema="topicpilot"):
+                db.execute(delete(publication).where(publication.source_dataset_id.in_(test_ids)))
+        engine.dispose()
