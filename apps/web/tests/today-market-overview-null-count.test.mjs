@@ -82,3 +82,36 @@ test("Home breadth renders preserved public counts and isolates an unavailable m
   assert.match(availableHtml, /總家數<\/span><strong>1200/);
   assert.doesNotMatch(availableHtml, /data-market-breadth/);
 });
+
+test("market overview hides redundant partial banner but keeps field and section states", async () => {
+  const source = await readFile(new URL("../app/components/v2/TodayMarketPage.tsx", import.meta.url), "utf8");
+  const tree = ts.createSourceFile("TodayMarketPage.tsx", source, ts.ScriptTarget.ESNext, true);
+  const card = tree.statements.find((node) => ts.isFunctionDeclaration(node) && node.name?.text === "MarketOverviewCard");
+  assert.ok(card);
+  const { default: React } = await import("react");
+  const { renderToStaticMarkup } = await import("react-dom/server");
+  const skip = () => null;
+  const Overview = runInNewContext(ts.transpileModule(card.getText(tree), {
+    compilerOptions: { target: ts.ScriptTarget.ES2022, jsx: ts.JsxEmit.React },
+  }).outputText + "\n;MarketOverviewCard;", {
+    React, Card: "div", marketIndices: () => [], SectionHeading: skip, DatePanel: skip,
+    RefreshCw: skip, IndexFactCard: skip, TurnoverFactCard: skip,
+    InstitutionalFactCard: skip, DistributionCard: skip,
+    BreadthCard: () => React.createElement("span", { "data-field-unavailable": true }),
+    CompactDisclosure: () => React.createElement("details", { "data-section-disclosure": true }),
+    MainlinesState: ({ loading, state, reason }) =>
+      React.createElement("p", { "data-banner": loading ? "LOADING" : state }, reason),
+  });
+  const render = (state, data = {}, loading = false) => renderToStaticMarkup(React.createElement(Overview, {
+    loading, refresh() {}, resource: { state, data, reason: "field coverage note", dataDate: "2026-12-08" },
+  }));
+  const partial = render("PARTIAL");
+  assert.doesNotMatch(partial, /data-banner|field coverage note/);
+  assert.match(partial, /data-field-unavailable/);
+  assert.match(partial, /data-section-disclosure/);
+  assert.match(render("TEMPORARY"), /data-banner="TEMPORARY"/);
+  assert.match(render("STALE"), /data-banner="STALE"/);
+  assert.match(render("ERROR", null), /data-banner="ERROR"/);
+  assert.match(render("UNAVAILABLE", null), /data-banner="UNAVAILABLE"/);
+  assert.match(render("PARTIAL", {}, true), /data-banner="LOADING"/);
+});

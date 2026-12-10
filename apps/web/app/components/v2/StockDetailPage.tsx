@@ -9,7 +9,7 @@ import { useFavoritesState } from "../FavoriteButton";
 import { useSnapshot } from "../../lib/snapshot-store";
 import type { StockView } from "../../lib/types";
 import { StockResearchCards } from "./StockResearchCards";
-import { getPreviewStockResearch } from "../../lib/stock-research-preview";
+import { fetchCompanyResearchV4, researchViewFor, type CompanyResearchV4 } from "../../lib/company-research-v4-view";
 import { fetchFinancialResearchReadout, type FinancialResearchReadout } from "../../lib/financial-research-api";
 import { getPreviewStockTopicStories, getTopicStoryRelationPreview } from "../../lib/stock-topic-evidence-preview";
 import { StockTopicEvidenceStory } from "./StockTopicEvidenceStory";
@@ -133,7 +133,18 @@ export default function StockDetailPage({ code }: { code: string }) {
   const relationCount = displayedTopicRelations.length;
   const identityName = formal?.name ?? preview?.name ?? code;
   const isPreviewState = currentResource?.source === "preview";
-  const researchBundle = getPreviewStockResearch(code);
+  const [publishedResearch, setPublishedResearch] = useState<{ code: string; data: CompanyResearchV4 | null } | null>(null);
+  const researchBundle = researchViewFor(code, publishedResearch?.code === code ? publishedResearch.data : null);
+  useEffect(() => {
+    if (tab !== "fundamental" || !formal) return;
+    const controller = new AbortController();
+    void fetchCompanyResearchV4(code, controller.signal).then((data) => {
+      if (!controller.signal.aborted) setPublishedResearch({ code, data });
+    }).catch(() => {
+      if (!controller.signal.aborted) setPublishedResearch({ code, data: null });
+    });
+    return () => controller.abort();
+  }, [code, tab, formal]);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -215,7 +226,7 @@ export default function StockDetailPage({ code }: { code: string }) {
         {tab === "overview" && <StockOverviewV1 symbol={code} formal={formal} preview={preview} research={researchBundle} technical={currentTechnical} topics={overviewTopics} onOpenTechnical={() => selectTab("technical")} onOpenChip={() => selectTab("chip")} onOpenTopics={() => selectTab("topics")} />}
         {tab === "technical" && <StockTechnicalAnalysisPreview symbol={code} companyName={identityName} topics={overviewTopics} technicalStatus={currentTechnicalError ? "資料暫時無法載入" : isPreviewState ? "資料待補" : "既有技術資料"} onOpenResearch={() => selectTab("fundamental")} onOpenTopics={() => selectTab("topics")} />}
         {tab === "chip" && <StockChipAnalysisPreview symbol={code} companyName={identityName} topics={overviewTopics} chipStatus="籌碼資料尚未提供" onOpenResearch={() => selectTab("fundamental")} onOpenTopics={() => selectTab("topics")} />}
-        {tab === "fundamental" && <section className="tp-stock-research-tab" aria-label="公司研究"><StockResearchCards companyName={identityName} research={researchBundle} financialReadout={financialReadout} /></section>}
+        {tab === "fundamental" && <section className="tp-stock-research-tab" aria-label="公司研究">{!researchBundle && formal && publishedResearch?.code !== code ? <p className="tp-company-research-section-note" role="status">正在讀取公司研究…</p> : <StockResearchCards companyName={identityName} research={researchBundle} financialReadout={researchBundle?.inputSchemaVersion === "company-research-frontend.v4" ? null : financialReadout} />}</section>}
          {tab === "topics" && (topicStoryCollection ? <StockTopicEvidenceStory key={code} collection={topicStoryCollection} /> : <section className="tp-stock-detail-section"><div className="tp-stock-section-heading"><h2>題材關聯</h2><span>{relationCount} 個題材</span></div>{formalTopicRelations.length ? <div className="tp-stock-topic-list">{formalTopicRelations.map((relation) => <Link href={`/topics/${relation.topicSlug}`} key={`${relation.topicSlug}-${relation.relationType}`}><div><strong>{relation.topicName}</strong></div><RoleChip>{topicRoleLabel(relation.topicRole) ?? "關聯"}</RoleChip></Link>)}</div> : <Unavailable title="題材資料尚未提供" description="此頁只呈現已提供的正式關係，不替股票推導主要題材。" />}</section>)}
       </div>
     </PageContainer>
