@@ -6,7 +6,7 @@ import logging
 import threading
 import time
 from collections.abc import Callable
-from datetime import datetime, timezone
+from datetime import date, datetime, timezone
 from datetime import time as clock_time
 
 from .collector import LiveCollector
@@ -48,6 +48,7 @@ class LiveScheduler:
         logger: logging.Logger | None = None,
         worker: object | None = None,
         post_close_runner: Callable[[], object] | None = None,
+        optional_market_runner: Callable[[date], bool] | None = None,
     ):
         self.collector = collector
         self.config = config
@@ -56,6 +57,7 @@ class LiveScheduler:
         self.logger = logger or logging.getLogger("topicpilot.live.scheduler")
         self.worker = worker
         self.post_close_runner = post_close_runner
+        self.optional_market_runner = optional_market_runner
         self.post_close_start = clock_time.fromisoformat(config.post_close_start)
         self.session_clock = MarketSessionClock(
             config.timezone_name,
@@ -91,6 +93,9 @@ class LiveScheduler:
         event = stop_event or threading.Event()
         completed_post_close_date = None
         tracking_refresh_date = None
+        optional_market_date = None
+        optional_market_pending = False
+        optional_market_attempted = False
         worker_started = False
         try:
             while not event.is_set():
@@ -149,11 +154,45 @@ class LiveScheduler:
                             }:
                                 self._refresh_tracking()
                                 completed_post_close_date = local_date
+                                optional_market_date = local_date
+                                optional_market_attempted = False
+                                optional_market_pending = (
+                                    run_status == "SUCCESS"
+                                    and getattr(result, "target_date", local_date) == local_date
+                                )
                             else:
                                 log_event(
                                     self.logger,
                                     "post_close_retry_pending",
                                     status=run_status,
+                                )
+                    if (
+                        self.optional_market_runner is not None
+                        and optional_market_pending
+                        and optional_market_date == local_date
+                    ):
+                        current = self.session_clock.status(self.clock()).local_time.time()
+                        target = clock_time.fromisoformat(self.config.late_data_target)
+                        deadline = clock_time.fromisoformat(self.config.late_data_hard_deadline)
+                        if current > deadline:
+                            optional_market_pending = False
+                            log_event(
+                                self.logger,
+                                "post_close_optional_market_deadline",
+                                targetDate=local_date.isoformat(),
+                            )
+                        elif not optional_market_attempted or current >= target:
+                            optional_market_attempted = True
+                            try:
+                                optional_market_pending = not self.optional_market_runner(
+                                    local_date
+                                )
+                            except Exception as exc:
+                                log_event(
+                                    self.logger,
+                                    "post_close_optional_market_failed",
+                                    targetDate=local_date.isoformat(),
+                                    errorCode=getattr(exc, "code", type(exc).__name__),
                                 )
                 elif mode == "INTRADAY":
                     if not worker_started and self.worker is not None:

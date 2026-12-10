@@ -349,3 +349,46 @@ def test_scheduler_stops_same_day_retry_after_terminal_receipt_failure():
     scheduler.run_forever(TimelineEvent())
 
     assert calls == ["POST_CLOSE"]
+
+
+def test_scheduler_keeps_optional_market_lane_after_price_success():
+    times = [(16, 31), (17, 30), (18, 33), (18, 38), (18, 43), (20, 11)]
+    calls = []
+
+    class Timeline:
+        index = 0
+
+        def is_set(self):
+            return self.index == len(times)
+
+        def wait(self, _seconds):
+            self.index += 1
+
+    class Receipt:
+        status = "SUCCESS"
+        target_date = date(2026, 8, 10)
+
+    class Collector:
+        repository = object()
+
+    timeline = Timeline()
+
+    def clock():
+        hour, minute = times[timeline.index]
+        return datetime(2026, 8, 10, hour - 8, minute, tzinfo=UTC)
+
+    def optional(target):
+        assert target == Receipt.target_date
+        calls.append(times[timeline.index])
+        return timeline.index == 3
+
+    scheduler = LiveScheduler(
+        Collector(),
+        _config(),
+        clock=clock,
+        post_close_runner=lambda: calls.append("PRICE") or Receipt(),
+        optional_market_runner=optional,
+    )
+
+    scheduler.run_forever(timeline)
+    assert calls == ["PRICE", (16, 31), (18, 33), (18, 38)]

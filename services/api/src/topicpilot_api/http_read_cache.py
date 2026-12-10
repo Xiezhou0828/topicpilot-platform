@@ -8,7 +8,9 @@ from dataclasses import dataclass
 from threading import Lock
 from typing import Any
 
-_CACHEABLE_PATHS = frozenset({"/api/v2/topics", "/api/v2/topic-catalog", "/api/v2/home"})
+# Home has same-session revisions written by a separate Worker process. A
+# process-local TTL cannot observe those commits and would mask corrected cards.
+_CACHEABLE_PATHS = frozenset({"/api/v2/topics", "/api/v2/topic-catalog"})
 _CACHE_CONTROL = "public, max-age=60, stale-while-revalidate=300"
 
 

@@ -3,7 +3,7 @@ from __future__ import annotations
 from datetime import date
 from typing import Annotated
 
-from fastapi import Depends, FastAPI, Query, Request
+from fastapi import Depends, FastAPI, Query, Request, Response
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.middleware.gzip import GZipMiddleware
 from sqlalchemy import text
@@ -131,7 +131,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         return data_status(run, request.app.state.settings.freshness_days)
 
     @application.get("/api/v2/home", response_model=HomeResponse, tags=["home"])
-    def home(session: DbSession) -> dict:
+    def home(session: DbSession, response: Response) -> dict:
+        response.headers["Cache-Control"] = "no-store"
         return build_home_read_model(session)
 
     @application.get(

@@ -446,7 +446,7 @@ def persist_market_institutional_flows(
 
     statement = text(
         """
-        INSERT INTO topicpilot.market_institutional_flow_daily (
+        INSERT INTO topicpilot.market_institutional_flow_daily AS existing (
             id, created_at, updated_at, market, trading_date,
             source_provider, source_identity, source_dataset, source_endpoint,
             adapter_version, source_as_of, published_at, retrieved_at, ingested_at,
@@ -500,6 +500,13 @@ def persist_market_institutional_flows(
             lineage_hash = EXCLUDED.lineage_hash,
             response_content_hash = EXCLUDED.response_content_hash,
             raw_payload = EXCLUDED.raw_payload
+        WHERE (existing.availability <> 'AVAILABLE' OR EXCLUDED.availability = 'AVAILABLE')
+          AND (
+             existing.availability IS DISTINCT FROM EXCLUDED.availability
+             OR existing.status_reason IS DISTINCT FROM EXCLUDED.status_reason
+             OR existing.response_content_hash IS DISTINCT FROM EXCLUDED.response_content_hash
+             OR existing.adapter_version IS DISTINCT FROM EXCLUDED.adapter_version
+          )
         """
     )
     persisted = 0
@@ -512,7 +519,7 @@ def persist_market_institutional_flows(
             if fact.raw_payload is not None
             else None
         )
-        session.execute(
+        written = session.execute(
             statement,
             {
                 "id": uuid4(),
@@ -552,8 +559,9 @@ def persist_market_institutional_flows(
                 "raw_payload": payload,
             },
         )
-        persisted += 1
-        available += fact.availability == "AVAILABLE"
+        if written.rowcount == 1:
+            persisted += 1
+            available += fact.availability == "AVAILABLE"
     return {"status": "SUCCESS", "persisted": persisted, "available": available}
 
 

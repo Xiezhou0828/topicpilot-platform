@@ -24,6 +24,7 @@ from topicpilot_api.daily_market import (
     reconcile_daily_market,
 )
 from topicpilot_api.formal_strength_publication import FormalStrengthPublisher
+from topicpilot_api.home_market_enrichment import enrich_home_market_publication
 from topicpilot_api.home_v2_publication import materialize_home_v2
 from topicpilot_api.instrument_universe import (
     INELIGIBLE_LIFECYCLE_STATUSES,
@@ -33,7 +34,10 @@ from topicpilot_api.instrument_universe import (
 from topicpilot_api.lifecycle_formal_publication import FormalLifecyclePublisher
 from topicpilot_api.market_data.aggregate_contract import fetch_official_market_aggregates
 from topicpilot_api.market_data.availability import LEGITIMATE_UNAVAILABLE_CODES
-from topicpilot_api.market_data.index_contract import fetch_official_market_indexes
+from topicpilot_api.market_data.index_contract import (
+    fetch_official_market_indexes,
+    fetch_official_tpex_index,
+)
 from topicpilot_api.market_data.ingestion import (
     FetchedHistoricalItem,
     HistoricalInstrumentResult,
@@ -3584,12 +3588,77 @@ class PostCloseUpdater:
                 "error": type(exc).__name__,
             }
 
+    def resume_optional_home_market(self, trading_date: date) -> bool:
+        """Enrich only a published, completed current session; never replay price work."""
+        now = self._now()
+        local_now = now.astimezone(ZoneInfo(self.config.timezone_name))
+        if trading_date != local_now.date() or local_now.time() > clock_time.fromisoformat(
+            self.config.late_data_hard_deadline
+        ):
+            return True
+
+        try:
+            run = self._idempotent_result(trading_date)
+            if run is None:
+                return False
+            run_id = UUID(run.run_id)
+            preview = enrich_home_market_publication(
+                self.session, trading_date=trading_date, now=now, apply=False
+            )
+            # Do not fetch/persist against a missing, mismatched or advanced Home.
+            self.session.rollback()
+            if preview["status"] == "BLOCKED":
+                return False
+            if (
+                preview["status"] == "NO_CHANGE"
+                and preview["indexReady"]
+                and preview["flowsReady"]
+            ):
+                return True
+
+            index_fact = None
+            if not preview["indexReady"]:
+                index_fact = fetch_official_tpex_index(
+                    target_date=trading_date,
+                    retrieved_at=now,
+                    as_of=now,
+                    transport=_official_transport,
+                )
+            if not preview["flowsReady"]:
+                self._late_data_enrichment(
+                    run_id=run_id, local_date=trading_date, allow_early_attempt=True
+                )
+            result = enrich_home_market_publication(
+                self.session, trading_date=trading_date, index_fact=index_fact, now=self._now()
+            )
+            if result["status"] == "BLOCKED":
+                return False
+            self.session.commit()
+            ready = bool(result["indexReady"] and result["flowsReady"])
+            self._checkpoint_event(
+                run_id=run_id,
+                batch_key="HOME_OPTIONAL_MARKET",
+                status="COMPLETED" if ready else "PARTIAL",
+                metadata={
+                    "sessionDate": trading_date,
+                    "homePublication": result,
+                    "indexReasonCode": index_fact.status_reason if index_fact else None,
+                    "indexProviderResponses": index_fact.provider_responses if index_fact else (),
+                },
+            )
+            return ready
+        finally:
+            # The worker shares its Session with other lanes; leave no open failed
+            # transaction or lingering read lock, including on the reuse path.
+            self.session.rollback()
+
     def _late_data_enrichment(
         self,
         *,
         run_id: Any,
         local_date: date,
         historical_recovery: bool = False,
+        allow_early_attempt: bool = False,
     ) -> dict[str, Any]:
         """Run the late institutional-flow lane independently of Formal.
 
@@ -3601,17 +3670,19 @@ class PostCloseUpdater:
 
         batch_key = "LATE_DATA_ENRICHMENT"
         previous = self._latest_checkpoint(run_id, batch_key)
-        if previous is not None and previous.status == "COMPLETED":
-            readback = (previous.metadata_payload or {}).get("readback") or {}
-            if readback.get("status") == "PASS":
-                return {
-                    "status": "PASS",
-                    "state": "LATE_DATA_READY",
-                    "readback": readback,
-                    "execution": "REUSED_CHECKPOINT",
-                }
-
+        # A stored receipt is not a substitute for current canonical facts.
         existing = self._institutional_flow_readback(local_date)
+        if (
+            previous is not None
+            and previous.status == "COMPLETED"
+            and existing.get("status") == "PASS"
+        ):
+            return {
+                "status": "PASS",
+                "state": "LATE_DATA_READY",
+                "readback": existing,
+                "execution": "REUSED_CHECKPOINT",
+            }
         if existing.get("status") == "PASS":
             self._checkpoint_event(
                 run_id=run_id,
@@ -3643,6 +3714,7 @@ class PostCloseUpdater:
         current = local_time(now, self.config)
         if (
             not historical_recovery
+            and not allow_early_attempt
             and current < clock_time.fromisoformat(self.config.late_data_target)
         ):
             next_target = f"{local_date.isoformat()}T{self.config.late_data_target}:00"
