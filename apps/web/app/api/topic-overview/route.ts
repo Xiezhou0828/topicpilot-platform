@@ -138,7 +138,7 @@ async function fetchJson<T>(url: string): Promise<T> {
     method: "GET",
     headers: { Accept: "application/json" },
     cache: "no-store",
-    redirect: "error",
+    redirect: "manual",
     signal: AbortSignal.timeout(UPSTREAM_TIMEOUT_MS),
   });
   if (!response.ok) {
