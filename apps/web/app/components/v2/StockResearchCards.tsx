@@ -643,6 +643,7 @@ function BusinessSection({ view }: { view: CompanyResearchViewV2 }) {
       <div className="tp-company-research-revenue-column border-r border-stone-200">
         <div className="tp-company-research-subheading"><div><h3 className="text-sm font-semibold text-stone-500 tracking-wider mb-2 block">營收結構</h3></div></div>
         <RevenueDonut dataset={revenue} />
+        {view.inputSchemaVersion === "company-research-frontend.v4" && group.revenue?.narrative ? <p className="tp-company-research-insight-excerpt">{highlightResearchTerms(group.revenue.narrative)}</p> : null}
       </div>
       <div className="tp-company-research-business-groups">
         <div className="tp-company-research-subheading"><div><h3 className="text-sm font-semibold text-stone-500 tracking-wider mb-2 block">主要產品與事業群</h3></div></div>
@@ -761,7 +762,9 @@ function IndustrySection({ view, companyName }: { view: CompanyResearchViewV2; c
   return <section className="tp-company-research-section tp-company-research-industry-section bg-transparent" id="company-research-industry">
     <SectionHeader number="03" title="產業鏈與競爭位置" titleClassName="text-base font-bold text-stone-900 tracking-tight block mb-2" />
     {chains.length > 1 ? <div className="tp-company-research-chain-picker" role="tablist" aria-label="其他產業鏈">{chains.map((item) => <button type="button" role="tab" aria-selected={chain?.id === item.id} className={chain?.id === item.id ? "is-active" : ""} key={item.id} onClick={() => setActiveChainId(item.id)}>{item.name}</button>)}</div> : null}
-    {chain ? <IndustryChain chain={chain} companyName={companyName} stockCode={view.stock.code} /> : <EmptyState title="產業鏈資料尚未提供" description="目前沒有可供顯示的產業鏈資料。" />}
+    {chain ? <IndustryChain chain={chain} companyName={companyName} stockCode={view.stock.code} />
+      : group.publishedIndustryNotes?.length ? <div className="tp-company-research-insight-list" aria-label="正式產業與供應鏈摘要">{group.publishedIndustryNotes.map(({ label, summary }) => <article key={label}><h3>{label}</h3><p className="tp-company-research-insight-excerpt">{highlightResearchTerms(summary)}</p></article>)}</div>
+      : <EmptyState title="產業鏈資料尚未提供" description="目前沒有可供顯示的產業鏈資料。" />}
   </section>;
 }
 
@@ -1020,6 +1023,22 @@ function ManagementTopics({ topics }: { topics: NonNullable<CompanyResearchGroup
   return <div className="tp-company-research-management-list tp-company-research-insight-list">{readableTopics.map((topic) => <article key={topic.id}><strong>{highlightResearchTerms(topic.topic)}</strong><p className="tp-company-research-insight-excerpt">{highlightResearchTerms(topic.readableSummary as string)}</p></article>)}</div>;
 }
 
+function PublishedFinancialHistory({ history }: { history: NonNullable<NonNullable<ReturnType<typeof getResearchGroup>>["publishedFinancialHistory"]> }) {
+  return <div className="tp-company-research-financial-comparison">
+    <h3 className="tp-company-research-financial-subtitle">歷史財務數據</h3>
+    {history.unitNote ? <small className="tp-company-research-financial-unit-note">{history.unitNote}</small> : null}
+    <div style={{ overflowX: "auto" }}>
+      <table aria-label="歷史財務數據" className="w-full text-sm">
+        <thead><tr><th scope="col" className="p-2 text-left">財務指標</th>{history.columns.map(({ key, label }) => <th scope="col" className="p-2 text-right" key={key}>{label}</th>)}</tr></thead>
+        <tbody>{history.rows.map((row) => <tr className="border-t border-stone-200" key={row.id}>
+          <th scope="row" className="p-2 text-left">{row.label}{row.statusNote ? <small className="block font-normal">{row.statusNote}</small> : null}</th>
+          {history.columns.map(({ key }) => <td className="p-2 text-right" key={key}>{formatAmount(row.values[key], row.unit)}</td>)}
+        </tr>)}</tbody>
+      </table>
+    </div>
+  </div>;
+}
+
 function FinancialSection({ view, financialReadout }: { view: CompanyResearchViewV2; financialReadout?: FinancialResearchReadout | null }) {
   const group = getResearchGroup(view, "financial_commentary");
   if (!group) return null;
@@ -1039,7 +1058,7 @@ function FinancialSection({ view, financialReadout }: { view: CompanyResearchVie
     <SectionHeader title="財報與法說" summary={null} titleClassName="text-base font-bold text-stone-900 tracking-tight block" />
     <div className="tp-company-research-financial-content" id="company-research-financial-content">
     <div className="tp-company-research-financial-sequence">
-      <section className="tp-company-research-financial-block"><h3 className="tp-company-research-financial-subtitle text-base font-bold text-stone-900 tracking-tight block mt-6 mb-3">財務重點</h3><FinancialHighlights metrics={primaryMetrics} /><FinancialComparison metrics={metrics} excludedIds={comparisonIds} /></section>
+      <section className="tp-company-research-financial-block"><h3 className="tp-company-research-financial-subtitle text-base font-bold text-stone-900 tracking-tight block mt-6 mb-3">財務重點</h3><FinancialHighlights metrics={primaryMetrics} />{group.publishedFinancialHistory ? <PublishedFinancialHistory history={group.publishedFinancialHistory} /> : <FinancialComparison metrics={metrics} excludedIds={comparisonIds} />}</section>
       <section className="tp-company-research-financial-block"><h3 className="tp-company-research-financial-subtitle text-base font-bold text-stone-900 tracking-tight block mt-6 mb-3">法說會重點</h3><ManagementTopics topics={lawTopics} /></section>
       <section className="tp-company-research-financial-block"><h3 className="tp-company-research-financial-subtitle text-base font-bold text-stone-900 tracking-tight block mt-6 mb-3">管理層觀點</h3>{managementNarratives.length ? <div className="tp-company-research-management-narratives">{managementNarratives.map((item) => <p key={item}>{highlightResearchTerms(item)}</p>)}</div> : null}<FinancialItems items={managementItems} /></section>
     </div>

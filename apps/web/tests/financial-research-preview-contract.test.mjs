@@ -22,9 +22,9 @@ test("Company Research Preview has a read-only financial API contract", () => {
   assert.match(api, /available_periods/);
 });
 
-test("Stock Detail passes financial readout into the company-first research view", () => {
+test("Stock Detail keeps the legacy financial readout without overriding a published V4 research package", () => {
   assert.match(detail, /fetchFinancialResearchReadout/);
-  assert.match(detail, /financialReadout=\{financialReadout\}/);
+  assert.match(detail, /financialReadout=\{researchBundle\?\.inputSchemaVersion === "company-research-frontend\.v4" \? null : financialReadout\}/);
   assert.match(cards, /financialReadout\?: FinancialResearchReadout/);
   assert.match(cards, /FinancialHighlights/);
   assert.match(cards, /forecastText/);

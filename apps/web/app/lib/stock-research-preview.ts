@@ -414,6 +414,12 @@ export type CompanyResearchGroup = {
   customers?: string[];
   competitors?: string[];
   competitivePosition?: string | null;
+  publishedIndustryNotes?: { label: string; summary: string }[];
+  publishedFinancialHistory?: {
+    unitNote?: string | null;
+    columns: { key: string; label: string }[];
+    rows: { id: string; label: string; unit?: string | null; values: Record<string, number | null>; statusNote?: string | null }[];
+  };
   limitations?: string[];
   growthFactors?: GrowthFactor[];
   riskFactors?: RiskFactor[];
