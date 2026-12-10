@@ -258,20 +258,17 @@ function MarketSignalCards({ loading, resource }: { loading: boolean; resource: 
     INACTIVE: catalogSignals.filter(({ current }) => current?.signalStatus === "INACTIVE").length,
     NOT_EVALUABLE: catalogSignals.filter(({ current }) => (current?.signalStatus ?? "NOT_EVALUABLE") === "NOT_EVALUABLE").length,
   };
-  const filteredCatalog = catalogSignals
-    .filter(({ current }) => {
-      const status = current?.signalStatus ?? "NOT_EVALUABLE";
-      if (catalogFilter === "ALL") return true;
-      if (catalogFilter === "ACTIVE") return status === "ACTIVE" && current?.isActive === true;
-      return status === catalogFilter;
-    })
-    .sort((a, b) => {
-      const rank = (item: typeof a) => {
-        const status = item.current?.signalStatus ?? "NOT_EVALUABLE";
-        return status === "ACTIVE" && item.current?.isActive === true ? 0 : status === "INACTIVE" ? 1 : 2;
-      };
-      return rank(a) - rank(b);
-    });
+  // Group published states for display only; never reorder or derive formal market scores.
+  const activeCatalog = catalogSignals.filter(({ current }) => current?.signalStatus === "ACTIVE" && current.isActive === true);
+  const inactiveCatalog = catalogSignals.filter(({ current }) => current?.signalStatus === "INACTIVE");
+  const remainingCatalog = catalogSignals.filter(({ current }) =>
+    current?.signalStatus !== "INACTIVE" && !(current?.signalStatus === "ACTIVE" && current.isActive === true),
+  );
+  const filteredCatalog = catalogFilter === "ACTIVE" ? activeCatalog
+    : catalogFilter === "INACTIVE" ? inactiveCatalog
+      : catalogFilter === "NOT_EVALUABLE"
+        ? remainingCatalog.filter(({ current }) => (current?.signalStatus ?? "NOT_EVALUABLE") === "NOT_EVALUABLE")
+        : [...activeCatalog, ...inactiveCatalog, ...remainingCatalog];
   const signalReasonCode = (signal: (typeof allSignals)[number] | undefined): string => {
     if (!signal) return "CATALOG_STATUS_NOT_EVALUATED";
     if (signal.signalStatus === "ACTIVE") return "ACTIVE_CONDITION_MET";
