@@ -38,12 +38,12 @@ test("TASK025 missing backend coverage percentage is not derived in the browser"
   assert.equal(display.formatMarketNumber(null), "尚未提供");
 });
 
-test("TASK025 Home renders complete, eligible, excluded and coverage separately", () => {
-  assert.match(page, /完整收盤／前收：\{formatMarketNumber\(displayMeta.completeCount\)\}/);
-  assert.match(page, /符合資格股票：\$\{formatMarketNumber\(displayMeta.universeCount\)\}/);
-  assert.match(page, /<span>\{universeText\}<\/span>/);
-  assert.match(page, /覆蓋率：/);
-  assert.match(page, /排除：\{formatMarketNumber\(displayMeta.excludedCount\)\}/);
+test("TASK025 Home renders a clean distribution chart without redundant universe helper clutter", () => {
+  assert.match(page, /<h3>\{displayMeta\.title\}<\/h3>/);
+  assert.match(page, /className="tp-home-target-bars"/);
+  assert.doesNotMatch(page, /符合資格股票：/);
+  assert.doesNotMatch(page, /覆蓋率：/);
+  assert.doesNotMatch(page, /排除：/);
 });
 
 for (const [value, expected] of [

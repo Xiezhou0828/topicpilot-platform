@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { Activity, ChevronRight, CircleHelp, Crown, RefreshCw, Search, Sprout, Star, TrendingDown, TrendingUp, X } from "lucide-react";
+import { Activity, CircleHelp, Crown, RefreshCw, Search, Sprout, Star, TrendingDown, TrendingUp, X } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import { useTopicFavoritesState } from "../FavoriteButton";
 import { fetchTopics, type TopicResource, type TopicSummary } from "../../lib/topic-api";
@@ -84,8 +84,8 @@ function TopicDrawer({
 }
 
 function MapCard({ topic }: { topic: MapTopic }) {
-  return <Link href={`/topics/${topic.slug}`} className="tp-topic-v1-map-card">
-    <span className="tp-topic-v1-map-card-top"><b>{topic.name}</b><span className="tp-topic-v1-map-card-arrow"><ChevronRight size={16} aria-hidden="true" /></span></span>
+  return <Link href={`/topics/${topic.slug}`} className="tp-topic-v1-map-card" title={topic.name}>
+    <span className="tp-topic-v1-map-card-top"><b>{topic.name}</b></span>
   </Link>;
 }
 
@@ -144,7 +144,7 @@ function LifecycleBoard({ topics, onOpenDrawer }: { topics: TopicSummary[]; onOp
         return <section className="tp-topic-v1-lifecycle-column" key={stage}>
           <header><span className="tp-topic-v1-lifecycle-icon"><Icon size={17} aria-hidden="true" /></span><div><h3>{stage}</h3><small className="tp-topic-v1-lifecycle-count">{items.length} 個題材</small></div></header>
           <div className="tp-topic-v1-lifecycle-items">
-            {visible.map((topic) => <Link href={`/topics/${topic.slug}`} key={topic.slug} className="tp-topic-v1-lifecycle-item"><span><b>{topic.name}</b><small>{topic.lifecycle?.currentStageTradingDays == null ? "第 N 日尚未提供" : `第 ${topic.lifecycle.currentStageTradingDays} 日`}{candidateForTopic(topic) ? ` · 觀察 ${candidateForTopic(topic)}` : ""}</small></span><ChevronRight size={15} aria-hidden="true" /></Link>)}
+            {visible.map((topic) => <Link href={`/topics/${topic.slug}`} key={topic.slug} className="tp-topic-v1-lifecycle-item" title={topic.name}><span><b>{topic.name}</b><small>{topic.lifecycle?.currentStageTradingDays == null ? "第 N 日尚未提供" : `第 ${topic.lifecycle.currentStageTradingDays} 日`}{candidateForTopic(topic) ? ` · 觀察 ${candidateForTopic(topic)}` : ""}</small></span></Link>)}
             {items.length === 0 && <span className="tp-topic-v1-empty">今日暫無題材</span>}
           </div>
           {items.length > MAX_VISIBLE_LIFECYCLE_TOPICS && <button type="button" className="tp-topic-v1-more-button" onClick={() => onOpenDrawer(stage)}>查看另外 {items.length - visible.length} 個 →</button>}
@@ -182,7 +182,7 @@ function ExplorationRow({ topic, view, favorite, onToggleFavorite }: { topic: To
   const grade = gradeForTopic(topic, view);
   const lifecycle = lifecycleForTopic(topic);
   return <tr>
-    <th scope="row"><Link href={"/topics/" + topic.slug} className="tp-topic-v1-explore-main"><span><b>{topic.name}</b><small>{topic.groupName ?? "題材"}</small></span><ChevronRight size={17} aria-hidden="true" /></Link></th>
+    <th scope="row"><Link href={"/topics/" + topic.slug} className="tp-topic-v1-explore-main" title={topic.name}><span><b>{topic.name}</b><small>{topic.groupName ?? "題材"}</small></span></Link></th>
     <td>{grade ? <span className={"tp-chip tp-grade-chip tp-grade-" + grade.toLowerCase()}>{grade}｜{GRADE_LABELS[view][grade]}</span> : <span className="tp-topic-v1-muted">尚未提供</span>}</td>
     <td>{lifecycle ?? <span className="tp-topic-v1-muted">尚未提供</span>}</td>
     <td><button type="button" className={"tp-topic-v1-favorite" + (favorite ? " is-active" : "")} aria-label={(favorite ? "取消收藏 " : "收藏 ") + topic.name} aria-pressed={favorite} onClick={onToggleFavorite}><Star size={17} fill={favorite ? "currentColor" : "none"} /></button></td>
@@ -323,6 +323,6 @@ export default function TopicListPage() {
     </>}
     {drawer === "guide" && <GuideDrawer onClose={() => setDrawer(null)} />}
     {drawer === "map" && mapDrawerGrade && <TopicDrawer kind="map" title={`${mapDrawerGrade} ${GRADE_LABELS[strengthView][mapDrawerGrade]} · ${mapDrawerTopics.length} 個題材`} onClose={() => setDrawer(null)} query={drawerQuery} onQueryChange={setDrawerQuery}>{mapDrawerTopics.length ? mapDrawerTopics.map((topic) => <MapCard key={topic.slug} topic={topic} />) : <EmptyState title="今日暫無題材" description="目前沒有符合搜尋條件的題材。" />}</TopicDrawer>}
-    {drawer === "lifecycle" && lifecycleDrawerStage && <TopicDrawer kind="lifecycle" title={`${lifecycleDrawerStage} · ${lifecycleDrawerTopics.length} 個題材`} onClose={() => setDrawer(null)} query={drawerQuery} onQueryChange={setDrawerQuery}>{lifecycleDrawerTopics.length ? lifecycleDrawerTopics.map((topic) => <Link href={`/topics/${topic.slug}`} key={topic.slug} className="tp-topic-v1-drawer-row"><span><b>{topic.name}</b><small>{topic.lifecycle?.currentStageTradingDays == null ? "第 N 日尚未提供" : `第 ${topic.lifecycle.currentStageTradingDays} 日`}{candidateForTopic(topic) ? ` · 觀察 ${candidateForTopic(topic)}` : ""}</small></span><ChevronRight size={16} aria-hidden="true" /></Link>) : <EmptyState title="今日暫無題材" description="目前沒有符合搜尋條件的題材。" />}</TopicDrawer>}
+    {drawer === "lifecycle" && lifecycleDrawerStage && <TopicDrawer kind="lifecycle" title={`${lifecycleDrawerStage} · ${lifecycleDrawerTopics.length} 個題材`} onClose={() => setDrawer(null)} query={drawerQuery} onQueryChange={setDrawerQuery}>{lifecycleDrawerTopics.length ? lifecycleDrawerTopics.map((topic) => <Link href={`/topics/${topic.slug}`} key={topic.slug} className="tp-topic-v1-drawer-row" title={topic.name}><span><b>{topic.name}</b><small>{topic.lifecycle?.currentStageTradingDays == null ? "第 N 日尚未提供" : `第 ${topic.lifecycle.currentStageTradingDays} 日`}{candidateForTopic(topic) ? ` · 觀察 ${candidateForTopic(topic)}` : ""}</small></span></Link>) : <EmptyState title="今日暫無題材" description="目前沒有符合搜尋條件的題材。" />}</TopicDrawer>}
   </PageContainer></AppShell>;
 }

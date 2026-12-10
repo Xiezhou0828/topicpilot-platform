@@ -1251,17 +1251,17 @@ export interface components {
             /** Decline */
             decline: number | null;
             /** Eligible */
-            eligible: number | null;
+            eligible: number;
             /** Flat */
             flat: number | null;
             /** Market */
             market: string;
             /** Observed */
-            observed: number | null;
+            observed: number;
             /** Source */
             source: string;
             /** Unavailable */
-            unavailable: number | null;
+            unavailable: number;
         };
         /** HomeMarketDistribution */
         HomeMarketDistribution: {
@@ -1400,7 +1400,7 @@ export interface components {
             /** Source */
             source: string;
             /** Trackedstockcount */
-            trackedStockCount: number | null;
+            trackedStockCount: number;
             /** Trackedtopiccount */
             trackedTopicCount: number;
             /** Turnover */

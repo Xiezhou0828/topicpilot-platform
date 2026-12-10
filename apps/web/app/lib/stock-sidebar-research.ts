@@ -68,7 +68,7 @@ function topicSort(left: StockSidebarFormalTopic, right: StockSidebarFormalTopic
   }
   if (left.displayOrder !== null) return -1;
   if (right.displayOrder !== null) return 1;
-  return left.topicId.localeCompare(right.topicId, "en", { numeric: true });
+  return (left.topicId ?? "").localeCompare(right.topicId ?? "", "en", { numeric: true });
 }
 
 export function projectStockSidebarResearch(stock: Pick<StockApiItem, "code" | "name" | "market" | "summary" | "price" | "changePct" | "eod" | "topicRelations" | "updateMode">): StockSidebarResearchView {
@@ -84,7 +84,7 @@ export function projectStockSidebarResearch(stock: Pick<StockApiItem, "code" | "
     const story = match?.story;
     const roleCode = storyIsPublic(story) ? story?.structuralRoleReference.structuralRole ?? null : null;
     return {
-      topicId: relation.topicId,
+      topicId: relation.topicId ?? relation.topicSlug ?? relation.topicName,
       topicName: relation.topicName,
       topicSlug: relation.topicSlug ?? null,
       roleCode,

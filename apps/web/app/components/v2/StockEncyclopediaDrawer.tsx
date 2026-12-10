@@ -38,8 +38,27 @@ function money(value: number | null | undefined): string {
   return typeof value === "number" ? value.toLocaleString("zh-TW", { minimumFractionDigits: 2, maximumFractionDigits: 2 }) : "—";
 }
 
-function percent(value: number | null | undefined): string {
-  return typeof value === "number" ? (value >= 0 ? "+" : "") + value.toFixed(2) + "%" : "—";
+function percentMagnitude(value: number | null | undefined): string {
+  return typeof value === "number" ? Math.abs(value).toFixed(2) + "%" : "—";
+}
+
+function drawerQuoteTone(value: number | null | undefined): string {
+  if (typeof value !== "number") return "tp-muted";
+  if (value > 0) return "tp-stock-up";
+  if (value < 0) return "tp-stock-down";
+  return "tp-stock-flat";
+}
+
+function DrawerTriangle({ direction }: { direction: "up" | "down" }) {
+  return (
+    <svg className="tp-stock-triangle" viewBox="0 0 10 9" width="9" height="8" aria-hidden="true">
+      {direction === "up" ? (
+        <polygon points="5,0.6 9.6,8.4 0.4,8.4" fill="currentColor" />
+      ) : (
+        <polygon points="0.4,0.6 9.6,0.6 5,8.4" fill="currentColor" />
+      )}
+    </svg>
+  );
 }
 
 function normalizeFormal(base: StockDrawerItem, detail: StockApiItem): StockDrawerItem {
@@ -149,7 +168,7 @@ export function StockEncyclopediaDrawer({ stock, onClose, onExited, presentation
   const visibleTopics = showAllTopics ? topics : topics.slice(0, 3);
   const remainingTopicCount = Math.max(0, topics.length - visibleTopics.length);
   const intro = sidebarResearch?.companyIntro.text ?? null;
-  const changeLabel = display.changePct === null ? "漲跌幅待更新" : "今日 " + percent(display.changePct);
+  const hasChange = typeof display.changePct === "number";
 
   const drawer = <aside className={"tp-stock-encyclopedia-drawer " + className} role="dialog" aria-modal={presentation === "overlay" ? true : undefined} aria-labelledby="stock-encyclopedia-title" onClick={(event) => event.stopPropagation()}>
     <header className="tp-stock-encyclopedia-header">
@@ -159,8 +178,21 @@ export function StockEncyclopediaDrawer({ stock, onClose, onExited, presentation
       </div>
       <div className="tp-stock-encyclopedia-actions">
         <div className="tp-stock-encyclopedia-quote" aria-label="股價與漲跌幅">
-          <strong>{display.isPreview ? "—" : money(display.price)}</strong>
-          <span className={display.changePct === null ? "tp-muted" : display.changePct >= 0 ? "tp-stock-up" : "tp-stock-down"}>{display.isPreview ? "行情待提供" : changeLabel}</span>
+          <strong className={display.isPreview || !hasChange ? undefined : drawerQuoteTone(display.changePct)}>{display.isPreview ? "—" : money(display.price)}</strong>
+          <span className={"tp-stock-change-inline " + (display.isPreview ? "tp-muted" : drawerQuoteTone(display.changePct))}>
+            {display.isPreview ? (
+              "行情待提供"
+            ) : !hasChange ? (
+              "漲跌幅待更新"
+            ) : (
+              <>
+                <span>今日</span>
+                {(display.changePct as number) > 0 && <DrawerTriangle direction="up" />}
+                {(display.changePct as number) < 0 && <DrawerTriangle direction="down" />}
+                <span>{percentMagnitude(display.changePct)}</span>
+              </>
+            )}
+          </span>
           <small>{display.isPreview ? "行情日期尚未提供" : formatTradingDate(display.dataDate)}</small>
         </div>
         <FavoriteStar active={isFavorite(display.code, display.market)} onClick={() => toggleFavorite(display.code, { market: display.market, displayLabel: display.name })} />

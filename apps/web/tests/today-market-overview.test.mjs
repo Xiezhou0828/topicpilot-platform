@@ -56,7 +56,7 @@ test("Today Market Overview preserves publication states and fails closed", asyn
   assert.match(adapter, /state === "PREVIEW" && !previewEnabled/);
   assert.match(adapter, /state === "UNAVAILABLE"/);
   assert.match(page, /resource\.state !== "FORMAL"/);
-  assert.match(page, /官方全市場廣度彙總/);
+  assert.match(page, /<h3>市場廣度<\/h3>/);
   assert.doesNotMatch(`${adapter}\n${page}`, /API error[\s\S]{0,120}mock|fallback hardcoded/i);
 });
 

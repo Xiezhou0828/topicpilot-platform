@@ -672,8 +672,9 @@ async function request<T>(
   }
   const url = `${base}${path}`;
   async function load(signal?: AbortSignal): Promise<T> {
+    const isSameOriginProxy = url.startsWith("/api/proxy/");
     const response = await fetch(url, read
-      ? { cache: "no-store", credentials: "omit", signal }
+      ? { cache: "no-store", credentials: isSameOriginProxy ? "same-origin" : "omit", signal }
       : { cache: "no-store" });
     if (read ? response.status !== 200 : !response.ok) {
       throw new TopicHttpError(response.status);
@@ -746,6 +747,13 @@ function detailFromCatalog(catalog: TopicCatalogNode, state: ApiTopicDetail | nu
   };
 }
 
+function validateOverviewSummaryList(value: unknown): TopicSummary[] {
+  if (!isRecord(value) || !Array.isArray(value.items)) {
+    throw new TypeError("Invalid topic overview response");
+  }
+  return value.items as TopicSummary[];
+}
+
 export async function fetchTopics(
   options: TopicReadOptions<TopicResource<TopicSummary[]>> = {},
 ): Promise<TopicResource<TopicSummary[]>> {
@@ -756,6 +764,41 @@ export async function fetchTopics(
       ? { source: "synthetic-snapshot", data, error: null }
       : { source: "unavailable", data: null, error: "尚未設定正式 FastAPI API origin；production 不使用 Preview 題材清單替代。" };
   }
+  const { refresh, signal, onUpdate } = options;
+
+  // Fast path: in browser same-origin proxy mode, use the slim server-cached /api/topic-overview
+  // endpoint (~35 KB vs 1.86 MB raw dual-endpoint payload) for near-instant rendering.
+  if (typeof window !== "undefined" && base.startsWith("/api/")) {
+    try {
+      const overviewUrl = refresh ? "/api/topic-overview?refresh=1" : "/api/topic-overview";
+      const items = await readPublicBrowserData<TopicSummary[]>({
+        key: "topic-api:public:/api/topic-overview",
+        refresh,
+        signal,
+        onUpdate: onUpdate
+          ? (updated) => {
+              if (!signal?.aborted) onUpdate({ source: "api", data: updated, error: null });
+            }
+          : undefined,
+        load: async (loadSignal) => {
+          const response = await fetch(overviewUrl, {
+            cache: "no-store",
+            credentials: "same-origin",
+            signal: loadSignal,
+          });
+          if (response.status !== 200) throw new TopicHttpError(response.status);
+          return validateOverviewSummaryList(await response.json());
+        },
+      });
+      return { source: "api", data: items, error: null };
+    } catch {
+      if (signal?.aborted) {
+        return { source: "unavailable", data: null, error: "Request aborted." };
+      }
+      // Fall through to canonical dual-endpoint fetch if the slim route is unavailable.
+    }
+  }
+
   let latestCatalog: TopicResource<TopicCatalogPage> | undefined;
   let latestState: TopicResource<TopicStatePage> | undefined;
   function publishUpdate() {
@@ -763,7 +806,6 @@ export async function fetchTopics(
       options.onUpdate?.(topicListResult(latestCatalog, latestState));
     }
   }
-  const { refresh, signal, onUpdate } = options;
   const [catalogResult, stateResult] = await Promise.all([
     request("/api/v2/topic-catalog?limit=500&offset=0", {
       validate: validateCatalog, refresh, signal,

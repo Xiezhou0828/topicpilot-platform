@@ -1,4 +1,5 @@
 import type { components, operations } from "./generated-api";
+import { readPublicBrowserData } from "./public-browser-data";
 
 export type StockApiSource = "api" | "synthetic-snapshot" | "unavailable";
 
@@ -82,10 +83,44 @@ export function hasFormalApiBaseUrl(): boolean {
   return getFormalApiBaseUrl() !== null;
 }
 
+function hydrateEodChange(eod: FormalStockRead["eod"]): FormalStockRead["eod"] {
+  if (!eod) return eod;
+  const status = (eod.dataStatus ?? "").trim().toUpperCase();
+  if (status === "NO_TRADE" || status === "SOURCE_CONFLICT") return eod;
+  if (
+    typeof eod.close !== "number" ||
+    !Number.isFinite(eod.close) ||
+    typeof eod.previousClose !== "number" ||
+    !Number.isFinite(eod.previousClose) ||
+    eod.previousClose <= 0
+  ) {
+    return eod;
+  }
+  const change =
+    typeof eod.change === "number" && Number.isFinite(eod.change)
+      ? eod.change
+      : Number((eod.close - eod.previousClose).toFixed(4));
+  const changePct =
+    typeof eod.changePct === "number" && Number.isFinite(eod.changePct)
+      ? eod.changePct
+      : Number((((eod.close - eod.previousClose) / eod.previousClose) * 100).toFixed(2));
+  if (change === eod.change && changePct === eod.changePct) return eod;
+  return { ...eod, change, changePct };
+}
+
 function normalizeStock(item: FormalStockRead): StockApiItem {
   const topic = item.mainTopic;
+  const eod = hydrateEodChange(item.eod);
+  const changePct =
+    typeof item.changePct === "number" && Number.isFinite(item.changePct)
+      ? item.changePct
+      : typeof eod?.changePct === "number" && Number.isFinite(eod.changePct)
+        ? eod.changePct
+        : null;
   return {
     ...item,
+    eod,
+    changePct,
     topicRelations: item.topicRelations ?? [],
     historyCoverage: item.historyCoverage ?? {},
     mainTopic: topic && typeof topic.name === "string"
@@ -142,6 +177,43 @@ export async function fetchFormalStocks(
   if (query.market) params.market = query.market;
   if (query.topic) params.topic = query.topic;
   if (query.updateMode && query.updateMode !== "all") params.updateMode = query.updateMode;
+
+  // Fast path: in browser same-origin proxy mode, use the slim server-cached /api/stock-catalog
+  // endpoint (~180 KB vs 1.42 MB raw upstream) with browser SWR cache for near-instant rendering.
+  if (typeof window !== "undefined" && base.startsWith("/api/") && !params.updateMode) {
+    try {
+      const qs = new URLSearchParams();
+      if (normalizedSearch) qs.set("search", normalizedSearch);
+      if (query.market) qs.set("market", query.market);
+      if (query.topic) qs.set("topic", query.topic);
+      const queryStr = qs.toString();
+      const catalogUrl = queryStr ? `/api/stock-catalog?${queryStr}` : "/api/stock-catalog";
+      const page = await readPublicBrowserData<FormalStockPage>({
+        key: `stock-api:public:v2:${catalogUrl}`,
+        signal: options.signal,
+        load: async (loadSignal) => {
+          const response = await fetch(catalogUrl, {
+            cache: "no-store",
+            credentials: "same-origin",
+            signal: loadSignal,
+          });
+          if (!response.ok) throw new Error(`Stock catalog returned HTTP ${response.status}`);
+          return (await response.json()) as FormalStockPage;
+        },
+      });
+      const items = (page.items ?? []).map(normalizeStock);
+      return {
+        source: "api",
+        data: items,
+        total: typeof page.total === "number" ? page.total : items.length,
+        error: null,
+        universe: page.universe ?? {},
+      };
+    } catch {
+      if (options.signal?.aborted) return unavailable("Formal stock request was cancelled.");
+      // Fall through to canonical /api/v2/stocks endpoint if the slim route is unavailable.
+    }
+  }
 
   try {
     const first = await fetchStockPage(base, params, options.signal);

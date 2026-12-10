@@ -1,0 +1,294 @@
+/* Stock Encyclopedia — Pure Company Field-Guide / Collector's Dex Cards */
+
+.tp-stock-dex-counters {
+  display: inline-flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.tp-stock-dex-collected {
+  color: #8c5a2b;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.tp-stock-dex-random {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 38px;
+  border: 1px solid #d2c6b8;
+  border-radius: 9px;
+  background: #efeae2;
+  padding: 0 13px;
+  color: #3d352e;
+  font: inherit;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background-color 150ms ease, border-color 150ms ease, color 150ms ease;
+}
+
+.tp-stock-dex-random:hover:not(:disabled),
+.tp-stock-dex-random:focus-visible {
+  background: #e5ddd2;
+  border-color: #9e8a74;
+  color: #1f1b18;
+  outline: none;
+}
+
+.tp-stock-dex-random:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+/* Grid */
+.tp-main .tp-stock-dex-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
+  gap: 13px;
+}
+
+/* Collector Field-Guide Card Plate */
+.tp-main .tp-stock-dex-grid .tp-stock-card {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 0;
+  min-height: 152px;
+  padding: 15px 16px 14px;
+  border: 1px solid #dcd3c7;
+  border-radius: 12px;
+  background: #efeae2;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.45);
+  transition: transform 160ms cubic-bezier(0.16, 1, 0.3, 1),
+    border-color 160ms ease,
+    background-color 160ms ease,
+    box-shadow 160ms ease;
+}
+
+.tp-main .tp-stock-dex-grid .tp-stock-card:hover {
+  transform: translateY(-2px);
+  background: #e9e2d8;
+  border-color: #b19e88;
+  box-shadow: 0 8px 20px rgba(64, 49, 34, 0.08), inset 0 1px 0 rgba(255, 255, 255, 0.55);
+}
+
+.tp-main .tp-stock-dex-grid .tp-stock-card:active {
+  transform: translateY(0);
+}
+
+.tp-main .tp-stock-dex-grid .tp-stock-card[data-selected="true"] {
+  border-color: #8f7459;
+  background: #e7dfd4;
+  box-shadow: 0 0 0 1px rgba(143, 116, 89, 0.35);
+}
+
+.tp-main .tp-stock-dex-grid .tp-stock-card[data-collected="true"] {
+  border-color: #c8ad8d;
+  background: linear-gradient(180deg, #f2ece2 0%, #ede6db 100%);
+}
+
+/* 1) Top-left Company Identity (no logo box) */
+.tp-stock-dex-head {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+  padding-right: 34px;
+}
+
+.tp-stock-dex-name {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 17px;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  color: #211d1a;
+  line-height: 1.25;
+}
+
+.tp-stock-dex-index {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 11.5px;
+  color: #7c7267;
+  line-height: 1.2;
+}
+
+.tp-stock-dex-no {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  color: #675d52;
+  transition: color 150ms ease;
+}
+
+.tp-main .tp-stock-dex-grid .tp-stock-card:hover .tp-stock-dex-no {
+  color: #352d26;
+}
+
+.tp-stock-dex-sep {
+  color: #b7aba0;
+}
+
+/* 2) Pure Company Topic Profile (Primary domain + related themes) */
+.tp-stock-dex-profile {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+  margin-top: 12px;
+  min-height: 36px;
+}
+
+.tp-stock-dex-trait-primary {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: #3c342d;
+  line-height: 1.35;
+}
+
+.tp-stock-dex-profile.is-empty .tp-stock-dex-trait-primary {
+  font-weight: 400;
+  color: #968b80;
+}
+
+.tp-stock-dex-related {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 11.5px;
+  color: #7c7267;
+  line-height: 1.35;
+}
+
+/* 3) Bottom Quote Footer separated by subtle hairline */
+.tp-main .tp-stock-dex-quote {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 10px;
+  margin-top: 12px;
+  padding-top: 10px;
+  border-top: 1px solid #e1d9ce;
+}
+
+.tp-main .tp-stock-dex-quote strong {
+  font-size: 20.5px;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.1;
+}
+
+.tp-main .tp-stock-dex-quote em {
+  font-size: 13px;
+  font-weight: 650;
+  font-style: normal;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Skeleton Loader matching compact Dex Card geometry */
+.tp-stock-dex-skeleton {
+  display: flex;
+  flex-direction: column;
+  min-height: 152px;
+  padding: 15px 16px 14px;
+  border: 1px solid #e2dad0;
+  border-radius: 12px;
+  background: #efeae2;
+}
+
+.tp-stock-dex-skeleton-line {
+  border-radius: 4px;
+  background: linear-gradient(90deg, #e5ddd2 25%, #ede6dc 50%, #e5ddd2 75%);
+  background-size: 200% 100%;
+  animation: tp-dex-shimmer 1.4s ease-in-out infinite;
+}
+
+.tp-stock-dex-skeleton-line.is-title {
+  width: 52%;
+  height: 18px;
+}
+
+.tp-stock-dex-skeleton-line.is-code {
+  width: 38%;
+  height: 12px;
+  margin-top: 6px;
+}
+
+.tp-stock-dex-skeleton-line.is-trait {
+  width: 68%;
+  height: 13px;
+  margin-top: 14px;
+}
+
+.tp-stock-dex-skeleton-line.is-subtrait {
+  width: 54%;
+  height: 11px;
+  margin-top: 6px;
+}
+
+.tp-stock-dex-skeleton-quote {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-top: auto;
+  padding-top: 10px;
+  border-top: 1px solid #e2dad0;
+}
+
+.tp-stock-dex-skeleton-line.is-price {
+  width: 40%;
+  height: 20px;
+}
+
+.tp-stock-dex-skeleton-line.is-pct {
+  width: 28%;
+  height: 14px;
+}
+
+@keyframes tp-dex-shimmer {
+  0% { background-position: 200% 0; }
+  100% { background-position: -200% 0; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .tp-main .tp-stock-dex-grid .tp-stock-card {
+    transition: none;
+  }
+  .tp-main .tp-stock-dex-grid .tp-stock-card:hover {
+    transform: none;
+  }
+  .tp-stock-dex-skeleton-line {
+    animation: none;
+  }
+}
+
+@media (max-width: 720px) {
+  .tp-main .tp-stock-dex-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px;
+  }
+  .tp-main .tp-stock-dex-grid .tp-stock-card {
+    min-height: 144px;
+    padding: 13px 13px 12px;
+  }
+  .tp-stock-dex-name {
+    font-size: 15px;
+  }
+  .tp-stock-dex-quote strong {
+    font-size: 18px;
+  }
+}

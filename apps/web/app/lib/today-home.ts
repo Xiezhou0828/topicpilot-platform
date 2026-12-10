@@ -289,8 +289,11 @@ export async function fetchTodayHomeResource(options: {
       const client = createTopicPilotClient({
         baseUrl: origin,
         fetchImpl: options.fetchImpl ?? (async (url, init) => {
+          const isSameOriginProxy = typeof url === "string" && url.startsWith("/api/proxy/");
           const response = await globalThis.fetch(url, {
-            ...init, cache: "no-store", credentials: "omit",
+            ...init,
+            cache: "no-store",
+            credentials: isSameOriginProxy ? "same-origin" : "omit",
           });
           if (response.ok && response.status !== 200) {
             throw new TypeError("Unexpected Today Home HTTP status");

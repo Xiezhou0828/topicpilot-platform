@@ -112,6 +112,7 @@ export class SnapshotApiError extends Error {
 
 function isAbsoluteSnapshotApiUrl(value: string | null | undefined): value is string {
   if (!value) return false;
+  if (value.startsWith("/api/proxy/")) return true;
   try {
     const parsed = new URL(value);
     return parsed.protocol === "https:" || parsed.protocol === "http:";

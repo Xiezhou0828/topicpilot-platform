@@ -19,7 +19,8 @@ export const viewport: Viewport = {
 };
 
 export default function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
-  const apiBaseUrl = process.env.NEXT_PUBLIC_API_BASE_URL?.trim().replace(/\/+$/, "");
+  const configuredApiBaseUrl = process.env.NEXT_PUBLIC_API_BASE_URL?.trim().replace(/\/+$/, "");
+  const apiBaseUrl = configuredApiBaseUrl ? "/api/proxy" : undefined;
   const snapshotApiUrl = process.env.NEXT_PUBLIC_SNAPSHOT_API_URL?.trim()
     || (apiBaseUrl ? `${apiBaseUrl}/api/v1/snapshot/latest` : undefined);
 

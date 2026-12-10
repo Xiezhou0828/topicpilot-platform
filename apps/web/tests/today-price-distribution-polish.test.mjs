@@ -46,11 +46,11 @@ test("PRICE_DISTRIBUTION_LABEL_ORDER=PASS", async () => {
     'PCT_GE_10: "漲停"',
     'PCT_7_TO_10: "+7~10%"',
     'PCT_3_TO_7: "+3~7%"',
-    'PCT_0_TO_3: "0~3%"',
+    'PCT_0_TO_3: "+0~3%"',
     'FLAT: "平盤"',
-    'PCT_NEG_0_TO_3: "-3~0%"',
-    'PCT_NEG_3_TO_7: "-7~-3%"',
-    'PCT_NEG_7_TO_10: "-10~-7%"',
+    'PCT_NEG_0_TO_3: "-0~3%"',
+    'PCT_NEG_3_TO_7: "-3~7%"',
+    'PCT_NEG_7_TO_10: "-7~10%"',
     'PCT_LE_NEG_10: "跌停"',
   ];
   let previousIndex = -1;
@@ -68,13 +68,13 @@ test("PRICE_DISTRIBUTION_TITLE_TYPOGRAPHY_CONSISTENT=PASS", async () => {
   assert.match(css, /\.tp-home-target-subheading h3\{font-size:17px;font-weight:650;letter-spacing:-\.02em\}/);
 });
 
-test("PRICE_DISTRIBUTION_UNIVERSE_HELPER_PRESERVED=PASS", async () => {
+test("PRICE_DISTRIBUTION_CLEAN_MINIMAL_LAYOUT=PASS", async () => {
   const { page } = await distributionSources();
-  assert.match(page, /分布百分比以完整收盤／前收股票為分母/);
-  assert.match(page, /完整收盤／前收：\{formatMarketNumber\(displayMeta\.completeCount\)\} 家/);
-  assert.match(page, /覆蓋率：/);
-  assert.match(page, /排除：\{formatMarketNumber\(displayMeta\.excludedCount\)\} 家/);
-  assert.match(page, /title=\{distributionUniverse\} aria-label=\{`分布統計範圍：\$\{distributionUniverse\}`\}/);
+  assert.doesNotMatch(page, /分布百分比以完整收盤／前收股票為分母/);
+  assert.doesNotMatch(page, /符合資格股票：/);
+  assert.doesNotMatch(page, /覆蓋率：/);
+  assert.doesNotMatch(page, /排除：/);
+  assert.match(page, /tp-home-target-bars/);
 });
 
 test("Today price distribution keeps the formal semantic edge labels", async () => {

@@ -1,4 +1,7 @@
 import { getFormalApiBaseUrl } from "./stock-api";
+import type { TodayRankingsBoardResponse, TodayRankingRow } from "../api/market-rankings/route";
+
+export type { TodayRankingsBoardResponse, TodayRankingRow };
 
 /**
  * The current Production API does not publish /api/v2/rankings yet. Keep the
@@ -47,16 +50,23 @@ export type MarketRankingResponse = {
   availabilityReason: string | null;
   coverageNote: string;
 };
+
 export type MarketRankingCategory =
   | "GAINERS"
   | "LOSERS"
   | "VOLUME"
-  | "VALUE"
   | "AMPLITUDE"
+  | "INTRADAY_SURGE"
+  | "LIMIT_UP"
+  | "MA60_STRONG"
+  | "HIGH_PRICE"
+  | "VALUE"
   | "TURNOVER_RATE"
   | "VOLUME_RATIO";
+
 export type MarketRankingScope = "ALL" | "TPE" | "TWO";
 export type VolumeRatioBasis = "PREVIOUS" | "FIVE" | "TWENTY";
+
 export type MarketRankingRequest = {
   market: MarketRankingScope;
   category: MarketRankingCategory;
@@ -65,9 +75,16 @@ export type MarketRankingRequest = {
   offset: number;
   date?: string | null;
 };
+
 export type MarketRankingResource = {
   source: "api" | "unavailable";
   data: MarketRankingResponse | null;
+  error: string | null;
+};
+
+export type TodayRankingsResource = {
+  source: "api" | "unavailable";
+  data: TodayRankingsBoardResponse | null;
   error: string | null;
 };
 
@@ -99,13 +116,40 @@ export async function fetchMarketRankings(
       signal: options.signal,
     });
     if (!response.ok) throw new Error(`FastAPI rankings returned HTTP ${response.status}`);
-    return { source: "api", data: await response.json() as MarketRankingResponse, error: null };
+    return { source: "api", data: (await response.json()) as MarketRankingResponse, error: null };
   } catch (error) {
-    if (options.signal?.aborted) return { source: "unavailable", data: null, error: "Ranking request was cancelled." };
+    if (options.signal?.aborted) {
+      return { source: "unavailable", data: null, error: "Ranking request was cancelled." };
+    }
     return {
       source: "unavailable",
       data: null,
       error: error instanceof Error ? error.message : "Formal ranking request failed.",
+    };
+  }
+}
+
+export async function fetchTodayRankingsBoard(
+  options: { signal?: AbortSignal } = {},
+): Promise<TodayRankingsResource> {
+  try {
+    const response = await fetch("/api/market-rankings", {
+      cache: "no-store",
+      signal: options.signal,
+    });
+    if (!response.ok) {
+      throw new Error(`今日排行資料暫時無法取得（HTTP ${response.status}）`);
+    }
+    const data = (await response.json()) as TodayRankingsBoardResponse;
+    return { source: "api", data, error: null };
+  } catch (error) {
+    if (options.signal?.aborted) {
+      return { source: "unavailable", data: null, error: null };
+    }
+    return {
+      source: "unavailable",
+      data: null,
+      error: error instanceof Error ? error.message : "無法連線至排行資料服務。",
     };
   }
 }
