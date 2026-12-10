@@ -3,6 +3,7 @@ from __future__ import annotations
 import json
 from datetime import UTC, date, datetime
 from types import SimpleNamespace
+from uuid import uuid4
 
 import pytest
 
@@ -194,3 +195,86 @@ def test_real_official_parser_persistence_and_postgres_readback(db_session):
         "TWSE_BFI82U",
         "TPEX_INSTI_SUMMARY",
     ]
+
+
+def test_retry_cannot_replace_confirmed_exchange_leg_with_unavailable(db_session):
+    original = _parsed_facts()
+    persist_market_institutional_flows(db_session, original, ingested_at=AS_OF)
+    retry = _parsed_facts(invalid_market="TPE", failure="transport")
+    result = persist_market_institutional_flows(db_session, retry, ingested_at=AS_OF)
+    assert result["persisted"] == 0
+    assert _updater(db_session)._institutional_flow_readback(TARGET)["status"] == "PASS"
+
+
+def test_completed_post_close_resumes_only_two_optional_cards(monkeypatch):
+    from topicpilot_api.live import post_close
+
+    session = _ReadbackSession([])
+    commits = []
+    session.commit = lambda: commits.append(True)
+    updater = _updater(session)
+    updater.config = SimpleNamespace(
+        timezone_name="Asia/Taipei", late_data_hard_deadline="20:10"
+    )
+    updater._now = lambda: AS_OF
+    original_run = uuid4()
+    updater._idempotent_result = lambda date: SimpleNamespace(run_id=str(original_run))
+    attempted = []
+    updater._late_data_enrichment = lambda **values: attempted.append(values)
+    checkpoints = []
+    updater._checkpoint_event = lambda **values: checkpoints.append(values)
+    revision = SimpleNamespace(status_reason=None, provider_responses=())
+
+    def publish(_session, *, trading_date, index_fact=None, now, apply=True):
+        assert trading_date == TARGET
+        assert now == AS_OF
+        if not apply:
+            assert index_fact is None
+            return {"status": "NO_CHANGE", "indexReady": False, "flowsReady": False}
+        assert index_fact is revision
+        assert len(attempted) == 1
+        return {"status": "UPDATED", "indexReady": True, "flowsReady": True}
+
+    def read_index(**values):
+        assert values["target_date"] == TARGET
+        return revision
+
+    monkeypatch.setattr(post_close, "enrich_home_market_publication", publish)
+    monkeypatch.setattr(post_close, "fetch_official_tpex_index", read_index)
+
+    assert updater.resume_optional_home_market(TARGET)
+    assert attempted == [
+        {"run_id": original_run, "local_date": TARGET, "allow_early_attempt": True}
+    ]
+    assert len(commits) == 1
+    assert checkpoints[0]["status"] == "COMPLETED"
+    assert session.rolled_back
+
+
+def test_late_data_checkpoint_cannot_hide_missing_current_canonical_facts(monkeypatch):
+    from topicpilot_api.live import post_close
+
+    updater = _updater(_ReadbackSession([]))
+    updater.config = SimpleNamespace(
+        timezone_name="Asia/Taipei", late_data_target="18:33", late_data_hard_deadline="20:10"
+    )
+    updater._now = lambda: AS_OF
+    updater._latest_checkpoint = lambda *_args: SimpleNamespace(
+        status="COMPLETED", metadata_payload={"readback": {"status": "PASS"}}
+    )
+    updater._checkpoint_event = lambda **_values: None
+    updater._update_publication_stage = lambda *_args, **_values: None
+    requested = []
+    monkeypatch.setattr(
+        post_close,
+        "fetch_official_market_institutional_flows",
+        lambda **kwargs: requested.append(kwargs) or (),
+    )
+
+    result = updater._late_data_enrichment(
+        run_id=uuid4(), local_date=TARGET, allow_early_attempt=True
+    )
+
+    assert result["status"] == "WAITING"
+    assert result["readback"]["status"] == "FAIL"
+    assert requested[0]["target_date"] == TARGET

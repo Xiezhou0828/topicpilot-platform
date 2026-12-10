@@ -187,6 +187,16 @@ def main(argv: list[str] | None = None) -> int:
             config,
             worker=worker,
             post_close_runner=post_close_runner,
+            optional_market_runner=(
+                post_close.resume_optional_home_market
+                if (
+                    not args.once
+                    and not args.recover
+                    and args.symbols is None
+                    and args.run_date is None
+                )
+                else None
+            ),
         )
         try:
             if args.once:

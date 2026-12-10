@@ -48,7 +48,10 @@ def fetch(close_payload=None, *, ohlc=True):
         if "MI_5MINS_HIST" in url:
             return raw_ohlc
         if "tpex_index" in url:
-            return b"[]"
+            return json.dumps([{
+                "Date": "20261002", "Open": "100", "High": "105", "Low": "95",
+                "Close": "100", "Change": "2",
+            }]).encode()
         raise AssertionError("UNAPPROVED_ENDPOINT")
 
     result = fetch_official_market_indexes(

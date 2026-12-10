@@ -1071,12 +1071,12 @@ class HomeMarketTurnoverPreviousSession(ApiModel):
 
 class HomeMarketBreadth(ApiModel):
     market: str
-    eligible: int
-    observed: int
+    eligible: int | None
+    observed: int | None
     advance: int | None
     decline: int | None
     flat: int | None
-    unavailable: int
+    unavailable: int | None
     coverage: dict[str, Any] = Field(default_factory=dict)
     as_of: datetime | None = Field(alias="asOf")
     source: str
@@ -1256,7 +1256,7 @@ class HomeMarketOverview(ApiModel):
     data_date: date | None = Field(alias="dataDate")
     updated_at: datetime | None = Field(alias="updatedAt")
     data_status: Literal["AVAILABLE", "PARTIAL", "UNAVAILABLE"] = Field(alias="dataStatus")
-    tracked_stock_count: int = Field(alias="trackedStockCount")
+    tracked_stock_count: int | None = Field(alias="trackedStockCount")
     tracked_topic_count: int = Field(alias="trackedTopicCount")
     latest_snapshot_time: datetime | None = Field(alias="latestSnapshotTime")
     market_health: HomeMarketHealth | None = Field(alias="marketHealth")

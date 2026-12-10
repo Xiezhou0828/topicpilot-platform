@@ -1325,7 +1325,7 @@ def _aggregate_home_institutional_flow(
 
 
 def _read_home_institutional_flow(
-    session: Session, trading_date: date | None
+    session: Session, trading_date: date | None, *, strict: bool = False
 ) -> dict[str, Any] | None:
     if trading_date is None:
         return None
@@ -1346,6 +1346,8 @@ def _read_home_institutional_flow(
                            response_content_hash
                     FROM topicpilot.market_institutional_flow_daily
                     WHERE trading_date <= :trading_date
+                      AND ((market = 'TPE' AND source_identity = 'TWSE_BFI82U')
+                           OR (market = 'TWO' AND source_identity = 'TPEX_INSTI_SUMMARY'))
                     ORDER BY market, trading_date DESC, source_as_of DESC NULLS LAST,
                              published_at DESC NULLS LAST, id DESC
                     """
@@ -1354,6 +1356,8 @@ def _read_home_institutional_flow(
             ).mappings()
         ]
     except SQLAlchemyError:
+        if strict:
+            raise
         session.rollback()
         return None
     if not rows:

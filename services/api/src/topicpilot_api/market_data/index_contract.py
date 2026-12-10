@@ -3,7 +3,8 @@
 This module parses and maps the official TWSE/TPEx broad-market index
 reports. TWSE publishes target-date close/change in
 ``afterTrading/MI_INDEX`` and daily OHLC in ``MI_5MINS_HIST``; TPEx publishes
-OHLC and change in ``tpex_index``. It does not persist facts, expose FastAPI
+OHLC and change in ``tpex_index`` and the dated ``indexInfo/sectinx`` report.
+It does not persist facts, expose FastAPI
 routes, or map turnover. Invalid or incomplete provider payloads become
 ``UNAVAILABLE`` results; they never fall back to Preview and never coerce
 missing numbers to zero. The fetch helper keeps transport injection at the
@@ -23,7 +24,10 @@ from dataclasses import dataclass, replace
 from datetime import date, datetime
 from decimal import Decimal, InvalidOperation
 from enum import StrEnum
+from http.client import HTTPException
+from time import monotonic
 from typing import Any, Final
+from urllib.error import HTTPError, URLError
 from zoneinfo import ZoneInfo
 
 TAIPEI: Final = ZoneInfo("Asia/Taipei")
@@ -65,6 +69,18 @@ TPEX_MARKET_INDEX_IDENTITY: Final = "TPEX:TPEx"
 TPEX_MARKET_INDEX_DISPLAY_NAME: Final = "TPEx Exchange Capitalization Weighted Stock Index"
 TPEX_MARKET_INDEX_DATASET: Final = "tpex_index"
 TPEX_MARKET_INDEX_ENDPOINT: Final = "https://www.tpex.org.tw/openapi/v1/tpex_index"
+TPEX_DAILY_INDEX_DATASET: Final = "indexInfo.sectinx"
+TPEX_DAILY_INDEX_ENDPOINT: Final = "https://www.tpex.org.tw/www/zh-tw/indexInfo/sectinx"
+TPEX_DAILY_INDEX_ADAPTER_VERSION: Final = "tpex-official-dated-index.v1"
+_TPEX_DAILY_TITLE: Final = "櫃買指數暨產業分類指數(日查詢)"
+_TPEX_DAILY_NAME: Final = "櫃買指數"
+_TPEX_DAILY_FIELDS: Final = (
+    "類股名稱", "收市", "漲跌", "開市", "最高", "最低",
+)
+_TPEX_DAILY_LINEAGE: Final = (
+    "TPEx -> dated indexInfo/sectinx -> TPEx price index OHLC/change -> index contract"
+)
+_TPEX_DAILY_FIELD_PATH: Final = "$.tables[<official daily index report>].data[<TPEx index>]"
 TPEX_INDEX_CROSSCHECK_DATASET: Final = "tpex_index"
 TPEX_INDEX_CROSSCHECK_ENDPOINT: Final = "https://www.tpex.org.tw/openapi/v1/tpex_index"
 TPEX_INDEX_DATE_FIELD: Final = "Date"
@@ -898,6 +914,186 @@ def _merge_twse_index_ohlc(
     )
 
 
+def _parse_tpex_daily_index(
+    payload: object,
+    *,
+    target_date: date,
+    retrieved_at: datetime,
+    as_of: datetime,
+) -> MarketIndexResult:
+    """Select the exact dated price index from TPEx's official daily report."""
+
+    raw_date: str | None = None
+    try:
+        tables = _rows(payload, wrapper="tables")
+        matches = [table for table in tables if table.get("title") == _TPEX_DAILY_TITLE]
+        if len(matches) != 1:
+            raise IndexContractError(
+                "TARGET_INDEX_TABLE_MISSING" if not matches else "TARGET_INDEX_TABLE_AMBIGUOUS",
+                "TPEx daily price-index table must be unique",
+            )
+        table = matches[0]
+        raw_date = str(table.get("date") or "")
+        if _market_index_date(raw_date, "date") != target_date:
+            raise IndexContractError("PROVIDER_DATE_MISMATCH", "TPEx daily report date differs")
+        fields, rows = table.get("fields"), table.get("data")
+        if (
+            not isinstance(fields, list)
+            or not all(isinstance(field, str) for field in fields)
+            or any(fields.count(field) != 1 for field in _TPEX_DAILY_FIELDS)
+            or not isinstance(rows, list)
+        ):
+            raise IndexContractError(
+                "INVALID_PAYLOAD", "TPEx daily index fields or rows are invalid"
+            )
+        name_at, *values_at = (fields.index(field) for field in _TPEX_DAILY_FIELDS)
+        if any(not isinstance(row, list) or len(row) != len(fields) for row in rows):
+            raise IndexContractError("INVALID_PAYLOAD", "TPEx daily index rows do not match fields")
+        points = [row for row in rows if row[name_at] == _TPEX_DAILY_NAME]
+        if len(points) != 1:
+            raise IndexContractError(
+                "TARGET_INDEX_ROW_MISSING" if not points else "TARGET_INDEX_ROW_AMBIGUOUS",
+                "TPEx price-index row must be unique",
+            )
+        fact = parse_tpex_market_index(
+            [dict(zip(
+                ("Close", "Change", "Open", "High", "Low"),
+                (points[0][idx] for idx in values_at),
+                strict=True,
+            ), Date=raw_date)],
+            retrieved_at=retrieved_at,
+            as_of=as_of,
+            target_date=target_date,
+        )
+    except IndexContractError as exc:
+        fact = _unavailable(
+            "TWO", retrieved_at=retrieved_at, as_of=as_of, reason=exc.code,
+            raw_provider_date=raw_date, target_date=target_date,
+        )
+    return replace(
+        fact,
+        source_dataset=TPEX_DAILY_INDEX_DATASET,
+        source_endpoint=TPEX_DAILY_INDEX_ENDPOINT,
+        source_field_path=_TPEX_DAILY_FIELD_PATH,
+        adapter_version=TPEX_DAILY_INDEX_ADAPTER_VERSION,
+        lineage=_TPEX_DAILY_LINEAGE,
+        response_content_hash=_content_hash(payload),
+    )
+
+
+def _fetch_tpex_source(
+    *,
+    endpoint: str,
+    parser: Callable[..., MarketIndexResult],
+    target_date: date,
+    retrieved_at: datetime,
+    as_of: datetime,
+    transport: Callable[[str, float], bytes],
+    timeout: float,
+) -> MarketIndexResult:
+    start = monotonic()
+    raw = None
+    fact = None
+    http_status = None
+    error_class = None
+    try:
+        raw = transport(endpoint, timeout)
+        payload = json.loads(raw.decode("utf-8-sig"))
+    except HTTPError as exc:
+        http_status = exc.code
+        error_class, reason = "http_status", "PROVIDER_HTTP_STATUS"
+        exc.close()
+    except TimeoutError:
+        error_class, reason = "timeout", "PROVIDER_TIMEOUT"
+    except URLError as exc:
+        if isinstance(exc.reason, TimeoutError):
+            error_class, reason = "timeout", "PROVIDER_TIMEOUT"
+        else:
+            error_class, reason = "network_error", "PROVIDER_NETWORK_ERROR"
+    except (OSError, HTTPException):
+        error_class, reason = "network_error", "PROVIDER_NETWORK_ERROR"
+    except (UnicodeDecodeError, json.JSONDecodeError):
+        error_class, reason = "parse_error", "PROVIDER_JSON_PARSE_FAILED"
+    else:
+        fact = parser(payload, target_date=target_date, retrieved_at=retrieved_at, as_of=as_of)
+        if fact.data_status is IndexDataStatus.AVAILABLE:
+            if fact.trading_date != target_date:
+                reason = "PROVIDER_DATE_MISMATCH"
+            elif None in (fact.open, fact.high, fact.low, fact.value, fact.change):
+                reason = "MISSING_OHLC"
+            else:
+                reason = None
+            if reason is not None:
+                missing = _unavailable(
+                    "TWO", retrieved_at=retrieved_at, as_of=as_of, reason=reason,
+                    raw_provider_date=fact.raw_provider_date, response_date=fact.trading_date,
+                )
+                fact = replace(
+                    missing, source_dataset=fact.source_dataset,
+                    adapter_version=fact.adapter_version, lineage=fact.lineage,
+                    source_field_path=fact.source_field_path,
+                )
+        reason = fact.status_reason
+        if reason in {"TARGET_INDEX_ROW_MISSING", "PROVIDER_DATE_MISMATCH"}:
+            error_class = "target_date_unavailable"
+        elif reason is not None:
+            error_class = "parse_error"
+
+    if fact is None:
+        fact = _unavailable("TWO", retrieved_at=retrieved_at, as_of=as_of, reason=reason)
+        if parser is _parse_tpex_daily_index:
+            fact = replace(
+                fact,
+                source_dataset=TPEX_DAILY_INDEX_DATASET,
+                source_field_path=_TPEX_DAILY_FIELD_PATH,
+                adapter_version=TPEX_DAILY_INDEX_ADAPTER_VERSION,
+                lineage=_TPEX_DAILY_LINEAGE,
+            )
+
+    with_provenance = _with_response_provenance(fact, endpoint, target_date, raw)
+    return replace(
+        with_provenance,
+        provider_responses=({
+            **with_provenance.provider_responses[0],
+            "status": fact.data_status.value,
+            "reasonCode": reason,
+            "errorClass": error_class,
+            "httpStatus": http_status,
+            "elapsedMs": round((monotonic() - start) * 1000),
+        },),
+    )
+
+
+def fetch_official_tpex_index(
+    *,
+    target_date: date,
+    retrieved_at: datetime,
+    as_of: datetime,
+    transport: Callable[[str, float], bytes],
+    timeout: float = 30.0,
+) -> MarketIndexResult:
+    """Fetch complete TPEx OHLC for the exact target, preserving both attempts' lineage."""
+
+    common = dict(
+        target_date=target_date, retrieved_at=retrieved_at, as_of=as_of,
+        transport=transport, timeout=timeout,
+    )
+    primary = _fetch_tpex_source(
+        endpoint=TPEX_MARKET_INDEX_ENDPOINT, parser=parse_tpex_market_index, **common,
+    )
+    if primary.data_status is IndexDataStatus.AVAILABLE:
+        return primary
+    backup = _fetch_tpex_source(
+        endpoint=f"{TPEX_DAILY_INDEX_ENDPOINT}?date={target_date:%Y/%m/%d}&response=json",
+        parser=_parse_tpex_daily_index,
+        **common,
+    )
+    return replace(
+        backup if backup.data_status is IndexDataStatus.AVAILABLE else primary,
+        provider_responses=primary.provider_responses + backup.provider_responses,
+    )
+
+
 def fetch_official_market_indexes(
     *,
     target_date: date,
@@ -953,23 +1149,10 @@ def fetch_official_market_indexes(
     ohlc_fact = _with_response_provenance(ohlc_fact, ohlc_endpoint, target_date, ohlc_raw)
     results.append(_merge_twse_index_ohlc(close_fact, ohlc_fact))
 
-    try:
-        payload = json.loads(transport(TPEX_MARKET_INDEX_ENDPOINT, timeout).decode("utf-8"))
-        result = parse_tpex_market_index(
-            payload,
-            retrieved_at=retrieved_at,
-            as_of=as_of,
-            target_date=target_date,
-        )
-        if result.trading_date != target_date and result.data_status is IndexDataStatus.AVAILABLE:
-            result = unavailable_market_index(
-                "TWO", retrieved_at=retrieved_at, as_of=as_of, reason="PROVIDER_DATE_MISMATCH"
-            )
-    except Exception:
-        result = unavailable_market_index(
-            "TWO", retrieved_at=retrieved_at, as_of=as_of, reason="PROVIDER_REQUEST_FAILED"
-        )
-    results.append(result)
+    results.append(fetch_official_tpex_index(
+        target_date=target_date, retrieved_at=retrieved_at, as_of=as_of,
+        transport=transport, timeout=timeout,
+    ))
     return tuple(results)
 
 
@@ -1015,6 +1198,7 @@ __all__ = [
     "MarketIndexResult",
     "TpexIndexCrossCheck",
     "fetch_official_market_indexes",
+    "fetch_official_tpex_index",
     "parse_tpex_index_crosscheck",
     "parse_tpex_market_index",
     "parse_twse_market_index",
