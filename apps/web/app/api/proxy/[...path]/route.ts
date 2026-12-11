@@ -87,10 +87,13 @@ function fetchUpstreamCoalesced(
         Accept: "application/json",
       },
       cache: "no-store",
-      redirect: "error",
+      redirect: "manual",
       signal: AbortSignal.timeout(UPSTREAM_TIMEOUT_MS),
     });
 
+    if ([301, 302, 303, 307, 308].includes(upstreamResponse.status)) {
+      throw new Error("Upstream redirect is not allowed.");
+    }
     const contentType =
       upstreamResponse.headers.get("content-type") || "application/json; charset=utf-8";
     const body = await upstreamResponse.arrayBuffer();
@@ -279,9 +282,12 @@ async function handleReadOnlyProxy(
           Accept: "application/json",
         },
         cache: "no-store",
-        redirect: "error",
+        redirect: "manual",
         signal: AbortSignal.timeout(UPSTREAM_TIMEOUT_MS),
       });
+      if ([301, 302, 303, 307, 308].includes(upstreamResponse.status)) {
+        throw new Error("Upstream redirect is not allowed.");
+      }
       const contentType =
         upstreamResponse.headers.get("content-type") || "application/json; charset=utf-8";
       return new NextResponse(null, {

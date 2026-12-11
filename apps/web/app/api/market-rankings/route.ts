@@ -182,7 +182,7 @@ async function fetchRankingsSnapshot(origin: string): Promise<TodayRankingsBoard
     method: "GET",
     headers: { Accept: "application/json" },
     cache: "no-store",
-    redirect: "error",
+    redirect: "manual",
     signal: AbortSignal.timeout(UPSTREAM_TIMEOUT_MS),
   });
 
