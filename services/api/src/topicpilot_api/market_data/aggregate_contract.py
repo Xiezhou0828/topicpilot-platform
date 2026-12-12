@@ -20,18 +20,16 @@ from __future__ import annotations
 import hashlib
 import json
 import re
+import time
 from collections.abc import Callable, Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import date, datetime
 from decimal import Decimal, InvalidOperation
 from typing import Any, Final
+from urllib.error import HTTPError, URLError
 
-TWSE_DAILY_AGGREGATE_ENDPOINT: Final = (
-    "https://www.twse.com.tw/rwd/zh/afterTrading/MI_INDEX"
-)
-TPEX_DAILY_AGGREGATE_ENDPOINT: Final = (
-    "https://www.tpex.org.tw/www/zh-tw/afterTrading/dailyQuotes"
-)
+TWSE_DAILY_AGGREGATE_ENDPOINT: Final = "https://www.twse.com.tw/rwd/zh/afterTrading/MI_INDEX"
+TPEX_DAILY_AGGREGATE_ENDPOINT: Final = "https://www.tpex.org.tw/www/zh-tw/afterTrading/dailyQuotes"
 TWSE_DAILY_AGGREGATE_SOURCE: Final = "TWSE_OFFICIAL_MI_INDEX_DAILY_AGGREGATE"
 TPEX_DAILY_AGGREGATE_SOURCE: Final = "TPEX_OFFICIAL_DAILY_QUOTES_AGGREGATE"
 TP_EX_STOCK_CODE_RE: Final = re.compile(r"^\d{4}$")
@@ -74,6 +72,7 @@ class MarketAggregateResult:
     data_status: str
     status_reason: str | None
     response_content_hash: str | None = None
+    provider_diagnostics: Mapping[str, Any] | None = None
 
     def to_dict(self) -> dict[str, Any]:
         return {
@@ -241,9 +240,7 @@ def parse_twse_market_aggregate(
             (
                 row
                 for row in stats["data"]
-                if isinstance(row, list)
-                and row
-                and row[0] == "證券合計(1+6+14+15)"
+                if isinstance(row, list) and row and row[0] == "證券合計(1+6+14+15)"
             ),
             None,
         )
@@ -253,9 +250,7 @@ def parse_twse_market_aggregate(
             )
         turnover = _decimal(turnover_row[1], "turnover", non_negative=True)
         breadth_rows = {
-            str(row[0]): row
-            for row in breadth["data"]
-            if isinstance(row, list) and row
+            str(row[0]): row for row in breadth["data"] if isinstance(row, list) and row
         }
         up, limit_up = _count(breadth_rows["上漲(漲停)"][2], "advancers")
         down, limit_down = _count(breadth_rows["下跌(跌停)"][2], "decliners")
@@ -410,6 +405,8 @@ def fetch_official_market_aggregates(
     as_of: datetime,
     transport: Transport,
     timeout: float = 30.0,
+    defer_tpex: bool = False,
+    tpex_only: bool = False,
 ) -> tuple[MarketAggregateResult, ...]:
     """Fetch both existing official daily aggregate reports."""
 
@@ -427,6 +424,23 @@ def fetch_official_market_aggregates(
     )
     results: list[MarketAggregateResult] = []
     for market, endpoint, parser in requests:
+        if tpex_only and market != "TWO":
+            continue
+        source = TWSE_DAILY_AGGREGATE_SOURCE if market == "TPE" else TPEX_DAILY_AGGREGATE_SOURCE
+        source_endpoint = endpoint.split("?", 1)[0]
+        if market == "TWO" and defer_tpex:
+            results.append(
+                _unavailable(
+                    market,
+                    retrieved_at=retrieved_at,
+                    as_of=as_of,
+                    source=source,
+                    endpoint=source_endpoint,
+                    reason="WAITING_TPEX_DAILY_AGGREGATE_WINDOW",
+                )
+            )
+            continue
+        started = time.monotonic()
         try:
             payload = json.loads(transport(endpoint, timeout).decode("utf-8"))
             result = parser(payload, retrieved_at=retrieved_at, as_of=as_of)
@@ -440,12 +454,20 @@ def fetch_official_market_aggregates(
                     reason="PROVIDER_DATE_MISMATCH",
                     response_content_hash=result.response_content_hash,
                 )
-        except Exception:
-            source = TWSE_DAILY_AGGREGATE_SOURCE if market == "TPE" else TPEX_DAILY_AGGREGATE_SOURCE
-            source_endpoint = (
-                TWSE_DAILY_AGGREGATE_ENDPOINT
-                if market == "TPE"
-                else TPEX_DAILY_AGGREGATE_ENDPOINT
+        except Exception as exc:
+            # Restrict the recorded summary to known categories and class names;
+            # exception messages can contain URLs, headers or response bodies.
+            nested = exc.reason if isinstance(exc, URLError) else exc
+            error_class = (
+                "http_status"
+                if isinstance(exc, HTTPError)
+                else "timeout"
+                if isinstance(nested, TimeoutError)
+                else "parse_error"
+                if isinstance(exc, (ValueError, UnicodeError))
+                else "network_error"
+                if isinstance(exc, OSError)
+                else "unexpected_error"
             )
             result = _unavailable(
                 market,
@@ -454,6 +476,29 @@ def fetch_official_market_aggregates(
                 source=source,
                 endpoint=source_endpoint,
                 reason="PROVIDER_REQUEST_FAILED",
+            )
+            result = replace(
+                result,
+                provider_diagnostics={
+                    "errorClass": error_class,
+                    "httpStatus": exc.code if isinstance(exc, HTTPError) else None,
+                    "elapsedMs": round((time.monotonic() - started) * 1000),
+                    "attemptCount": 1,
+                    "summary": type(exc).__name__[:80],
+                },
+            )
+        if result.data_status != "AVAILABLE" and result.provider_diagnostics is None:
+            result = replace(
+                result,
+                provider_diagnostics={
+                    "errorClass": "provider_date"
+                    if result.status_reason == "PROVIDER_DATE_MISMATCH"
+                    else "parse_error",
+                    "httpStatus": None,
+                    "elapsedMs": round((time.monotonic() - started) * 1000),
+                    "attemptCount": 1,
+                    "summary": (result.status_reason or "UNAVAILABLE")[:80],
+                },
             )
         results.append(result)
     return tuple(results)
