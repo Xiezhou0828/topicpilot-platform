@@ -187,6 +187,16 @@ def main(argv: list[str] | None = None) -> int:
             config,
             worker=worker,
             post_close_runner=post_close_runner,
+            tpex_daily_aggregate_runner=(
+                post_close.resume_tpex_daily_aggregate
+                if (
+                    not args.once
+                    and not args.recover
+                    and args.symbols is None
+                    and args.run_date is None
+                )
+                else None
+            ),
             optional_market_runner=(
                 post_close.resume_optional_home_market
                 if (

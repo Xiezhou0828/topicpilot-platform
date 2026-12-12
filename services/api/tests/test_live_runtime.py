@@ -5,6 +5,8 @@ from decimal import Decimal
 from uuid import uuid4
 from zoneinfo import ZoneInfo
 
+import pytest
+
 from topicpilot_api.live.collector import LiveCollector
 from topicpilot_api.live.config import LiveRuntimeConfig
 from topicpilot_api.live.contracts import (
@@ -392,3 +394,46 @@ def test_scheduler_keeps_optional_market_lane_after_price_success():
 
     scheduler.run_forever(timeline)
     assert calls == ["PRICE", (16, 31), (18, 33), (18, 38)]
+
+
+@pytest.mark.parametrize("succeeds", [True, False])
+def test_tpex_aggregate_starts_at_1701_and_retries_independently_of_price_run(succeeds):
+    times = [(16, 31), (17, 0), (17, 1), (17, 2), (17, 6), (17, 11), (20, 11)]
+    calls = []
+
+    class Timeline:
+        index = 0
+
+        def is_set(self):
+            return self.index == len(times)
+
+        def wait(self, _):
+            self.index += 1
+
+    class Receipt:
+        status = "SUCCESS"
+        target_date = date(2026, 8, 10)
+
+    class Collector:
+        repository = object()
+
+    timeline = Timeline()
+
+    def clock():
+        hour, minute = times[timeline.index]
+        return datetime(2026, 8, 10, hour - 8, minute, tzinfo=UTC)
+
+    def tpex(day):
+        assert day == Receipt.target_date
+        calls.append(times[timeline.index])
+        return succeeds and times[timeline.index] == (17, 6)
+
+    scheduler = LiveScheduler(
+        Collector(),
+        _config(),
+        clock=clock,
+        post_close_runner=lambda: calls.append("PRICE") or Receipt(),
+        tpex_daily_aggregate_runner=tpex,
+    )
+    scheduler.run_forever(timeline)
+    assert calls == ["PRICE", (17, 1), (17, 6)] + ([] if succeeds else [(17, 11)])

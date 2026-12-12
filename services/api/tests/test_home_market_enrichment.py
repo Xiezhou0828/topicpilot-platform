@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import os
 from copy import deepcopy
 from dataclasses import replace
@@ -22,7 +23,15 @@ from topicpilot_api import home_market_enrichment as operation
 from topicpilot_api import home_read_model
 from topicpilot_api import home_v2_publication as reader
 from topicpilot_api.database import get_db
+from topicpilot_api.live.config import LiveRuntimeConfig
+from topicpilot_api.live.post_close import PostCloseUpdater
 from topicpilot_api.main import create_app
+from topicpilot_api.market_data.aggregate_contract import (
+    TPEX_DAILY_AGGREGATE_ENDPOINT,
+    TPEX_DAILY_AGGREGATE_SOURCE,
+    TWSE_DAILY_AGGREGATE_SOURCE,
+    parse_tpex_market_aggregate,
+)
 from topicpilot_api.market_data.index_contract import parse_tpex_market_index
 from topicpilot_api.market_data.institutional_flow_contract import (
     INSTITUTIONAL_FLOW_ADAPTER_VERSION,
@@ -400,4 +409,259 @@ def test_replay_pg_commits_revision_and_real_home_api_reads_both_cards(
                     ),
                     {"d": DAY},
                 )
+        engine.dispose()
+
+
+@pytest.fixture
+def aggregate_fact():
+    path = Path(__file__).parent / "fixtures/market_aggregate/tpex_daily_quotes_valid.json"
+    data = json.loads(path.read_text(encoding="utf-8"))
+    data["date"] = DAY.strftime("%Y%m%d")
+    return parse_tpex_market_aggregate(data, retrieved_at=LATER, as_of=LATER)
+
+
+@pytest.fixture
+def pending_aggregate(original):
+    ov = original["marketOverview"]
+    ov["breadth"] = [
+        {
+            "market": "TPE",
+            "source": TWSE_DAILY_AGGREGATE_SOURCE,
+            "eligible": 10,
+            "observed": 10,
+            "advance": 5,
+            "decline": 3,
+            "flat": 2,
+            "unavailable": 0,
+            "coverage": {"status": "AVAILABLE"},
+            "asOf": CLOSE.isoformat(),
+        },
+        {
+            "market": "TWO",
+            "source": TPEX_DAILY_AGGREGATE_SOURCE,
+            **dict.fromkeys(operation._COUNTS),
+            "coverage": {"status": "UNAVAILABLE", "endpoint": TPEX_DAILY_AGGREGATE_ENDPOINT},
+            "asOf": CLOSE.isoformat(),
+        },
+    ]
+    ov["turnover"] = [
+        {
+            "market": market,
+            "tradingDate": DAY.isoformat() if market == "TPE" else None,
+            "session": "CLOSE",
+            "value": 100 if market == "TPE" else None,
+            "status": "AVAILABLE" if market == "TPE" else "UNAVAILABLE",
+            "currency": "TWD",
+            "unit": "TWD",
+            "scale": 0,
+            "asOf": CLOSE.isoformat(),
+            "source": source,
+        }
+        for market, source in (
+            ("TPE", TWSE_DAILY_AGGREGATE_SOURCE),
+            ("TWO", TPEX_DAILY_AGGREGATE_SOURCE),
+        )
+    ]
+    return original
+
+
+@pytest.mark.parametrize(
+    "wrong",
+    [
+        {"trading_date": DAY - timedelta(days=1)},
+        {"turnover": Decimal("NaN")},
+        {"observed": 0},
+        {"source_endpoint": "https://example.com/dailyQuotes"},
+    ],
+)
+def test_tpex_aggregate_rejects_incomplete_or_wrong_day_facts(
+    pending_aggregate, aggregate_fact, wrong
+):
+    overview = pending_aggregate["marketOverview"]
+    before = deepcopy(overview)
+    assert operation._plan_tpex_aggregate(overview, DAY, replace(aggregate_fact, **wrong)) == (
+        False,
+        False,
+    )
+    assert overview == before
+
+
+@pytest.mark.parametrize("listed_ready", [True, False])
+def test_tpex_aggregate_changes_only_owned_fields(pending_aggregate, aggregate_fact, listed_ready):
+    overview = pending_aggregate["marketOverview"]
+    if not listed_ready:
+        overview["turnover"][0]["status"] = "UNAVAILABLE"
+        overview["breadth"][0]["coverage"]["status"] = "UNAVAILABLE"
+    before = deepcopy(overview)
+    assert operation._plan_tpex_aggregate(overview, DAY, aggregate_fact) == (True, True)
+    assert overview["turnover"][1]["value"] == 198448672072
+    assert overview["breadth"][1]["observed"] == 3
+    assert len(overview["turnover"]) == (3 if listed_ready else 2)
+    assert overview["trackedStockCount"] == (15 if listed_ready else None)
+    for key in ("indices", "institutionFlows", "limits", "distribution", "dataStatus"):
+        assert overview[key] == before[key]
+    assert overview["breadth"][0] == before["breadth"][0]
+    after = deepcopy(overview)
+    assert operation._plan_tpex_aggregate(overview, DAY, aggregate_fact) == (True, False)
+    assert overview == after
+
+
+@pytest.mark.postgres
+def test_tpex_aggregate_revision_commits_before_public_api_reads_it(
+    monkeypatch,
+    pending_aggregate,
+    aggregate_fact,
+):
+    db_url = os.getenv("TEST_TPEX_AGGREGATE_DATABASE_URL")
+    if db_url is None or make_url(db_url).database != "tp_home_late_test":
+        pytest.skip("requires explicitly selected disposable late-market sandbox")
+    url = make_url(db_url)
+    assert (url.drivername, url.host, url.port, url.username) == (
+        "postgresql+psycopg",
+        "127.0.0.1",
+        32458,
+        "tp_test",
+    )
+    assert not url.query
+    engine = create_engine(url, hide_parameters=True)
+    pub, section, fact = (
+        operation.HomePublication,
+        operation.HomePublicationSection,
+        operation.HomeMarketFact,
+    )
+    base = pending_aggregate
+    rid = "synthetic-tpex-aggregate"
+    base["publication"]["sourceRunId"] = rid
+    for module in (operation, home_read_model):
+        monkeypatch.setattr(module, "latest_canonical_trading_date", lambda _: DAY)
+    monkeypatch.setattr(reader, "_read_formal_topic_signal_rows", lambda *_: [])
+    monkeypatch.setattr(reader, "_signal_history_with_authority", lambda *_, **__: [])
+    monkeypatch.setattr(reader, "_read_previous_session_turnover", lambda *_: None)
+    monkeypatch.setattr(reader, "_breadth", lambda *_: ([], None, []))
+    monkeypatch.setattr(reader, "_read_home_institutional_flow", lambda *a, **kw: None)
+
+    def db():
+        with Session(engine) as session:
+            yield session
+
+    app = create_app()
+    app.dependency_overrides[get_db] = db
+    try:
+        with engine.begin() as conn:
+            assert conn.scalar(text("SELECT current_database()")) == "tp_home_late_test"
+            assert conn.scalar(text("SELECT current_user")) == "tp_test"
+            conn.execute(text("CREATE SCHEMA IF NOT EXISTS topicpilot"))
+            pub.metadata.create_all(conn, tables=[pub.__table__, section.__table__, fact.__table__])
+        with Session(engine) as session, session.begin():
+            parent = pub(
+                trading_date=DAY,
+                as_of_at=CLOSE,
+                generated_at=CLOSE,
+                published_at=CLOSE,
+                publication_state="PUBLISHED",
+                publication_version=base["publication"]["version"],
+                source_run_id=rid,
+                source_dataset_id=base["publication"]["sourceDatasetId"],
+                lineage_hash="synthetic-parent",
+                payload=base,
+                completeness={},
+            )
+            session.add(parent)
+            session.flush()
+            parent_id = parent.id
+            for key in operation.SECTION_KEYS:
+                item = base.get(key)
+                session.add(
+                    section(
+                        publication_id=parent_id,
+                        section_key=key,
+                        status="PARTIAL",
+                        data_date=DAY,
+                        payload=item if isinstance(item, dict) else {"items": item or []},
+                    )
+                )
+            for kind in ("BREADTH", "TURNOVER"):
+                session.add(
+                    fact(
+                        publication_id=parent_id,
+                        fact_type=kind,
+                        market="TWO",
+                        trading_date=DAY,
+                        source=TPEX_DAILY_AGGREGATE_SOURCE,
+                        lineage="synthetic",
+                        publication_state="UNAVAILABLE",
+                        reason_code="WAITING_TPEX_DAILY_AGGREGATE_WINDOW",
+                    )
+                )
+
+        with TestClient(app) as client:
+            before = client.get("/api/v2/home")
+            assert before.status_code == 200, before.text
+            assert before.json()["marketOverview"]["turnover"][1]["value"] is None
+            attempts = []
+
+            def fetch(**kwargs):
+                assert kwargs["tpex_only"] and kwargs["target_date"] == DAY
+                attempts.append(kwargs["as_of"])
+                if len(attempts) == 1:
+                    return (
+                        replace(
+                            aggregate_fact,
+                            data_status="UNAVAILABLE",
+                            turnover=None,
+                            status_reason="PROVIDER_REQUEST_FAILED",
+                        ),
+                    )
+                return (aggregate_fact,)
+
+            monkeypatch.setattr(
+                "topicpilot_api.live.post_close.fetch_official_market_aggregates", fetch
+            )
+            clock = [datetime.combine(DAY, datetime.min.time(), tzinfo=UTC) + timedelta(hours=9)]
+            with Session(engine) as session:
+                worker = PostCloseUpdater(session, LiveRuntimeConfig(), clock=lambda: clock[0])
+                assert not worker.resume_tpex_daily_aggregate(DAY)
+                assert not attempts
+                clock[0] += timedelta(minutes=1)
+                assert not worker.resume_tpex_daily_aggregate(DAY)
+                assert len(attempts) == 1
+                still_pending = client.get("/api/v2/home")
+                assert still_pending.json()["marketOverview"]["turnover"][1]["value"] is None
+                clock[0] += timedelta(minutes=5)
+                assert worker.resume_tpex_daily_aggregate(DAY)
+                assert worker.resume_tpex_daily_aggregate(DAY)
+                assert len(attempts) == 2
+            after = client.get("/api/v2/home")
+            assert after.status_code == 200, after.text
+            overview = after.json()["marketOverview"]
+            assert overview["turnover"][1]["value"] == 198448672072
+            assert overview["turnover"][2]["value"] == 198448672172
+            assert overview["breadth"][1]["observed"] == 3
+            assert overview["indices"] == before.json()["marketOverview"]["indices"]
+            assert (
+                overview["institutionFlows"] == before.json()["marketOverview"]["institutionFlows"]
+            )
+        with Session(engine) as session, session.begin():
+            rep = operation.enrich_home_market_publication(
+                session,
+                trading_date=DAY,
+                tpex_aggregate=aggregate_fact,
+                now=LATER,
+                check_tpex_aggregate=True,
+            )
+            assert rep["status"] == "NO_CHANGE"
+            assert rep["publicationId"] != str(parent_id)
+            assert session.get(pub, parent_id).payload == base
+            assert session.get(pub, parent_id).publication_state == "SUPERSEDED"
+            rows = session.scalars(
+                select(fact).where(fact.publication_id == rep["publicationId"])
+            ).all()
+            assert {(row.market, row.fact_type, row.publication_state) for row in rows} == {
+                ("TWO", "BREADTH", "PUBLISHED"),
+                ("TWO", "TURNOVER", "PUBLISHED"),
+                ("TOTAL", "TURNOVER", "PUBLISHED"),
+            }
+    finally:
+        with engine.begin() as conn:
+            conn.execute(delete(pub).where(pub.source_run_id == rid))
         engine.dispose()

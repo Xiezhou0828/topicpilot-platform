@@ -282,3 +282,18 @@
   `NEXT_TASK`, provider, reference, migration, Historical, Today runtime,
   Topic runtime, taxonomy, relation, recommendation, or frontend UI change
   was performed. This entry is append-only.
+
+
+## 2026-12-12 TASK-LIVE-HOME-TPEX-DAILY-AGGREGATE-DELAY
+
+- Scope: scheduled TPEx whole-market daily report for Home turnover and breadth.
+  Taipei default is 17:01 (30 minutes after the observed 12/11 attempt).
+  Keep the price run, TWSE report, index, and institutional-flow timings.
+- From 17:01 to the existing 20:10 deadline, retry at five-minute intervals.
+  Keep nulls when unavailable, distinguish provider failure classes in logs,
+  and revise only the latest same-session Home when the official report checks
+  pass. Existing formal sections and the parent payload are preserved.
+- Local base: GitHub main 851c8a0. Local focused suite: 147 passed, 4 skipped.
+  Disposable PostgreSQL/API test verified deferred request, failed first try,
+  successful retry, both fields readable on Home, and idempotent reentry.
+  No production data, deployment, migration, historical replay, or remote push.

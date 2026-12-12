@@ -57,6 +57,7 @@ class LiveRuntimeConfig:
     tpex_retry_start: str = "15:52"
     soft_target: str = "16:07"
     hard_deadline: str = "17:00"
+    tpex_daily_aggregate_target: str = "17:01"
     late_data_target: str = "18:33"
     late_data_hard_deadline: str = "20:10"
     moving_average_period: int = 60
@@ -171,6 +172,7 @@ class LiveRuntimeConfig:
             "tpex_retry_start",
             "soft_target",
             "hard_deadline",
+            "tpex_daily_aggregate_target",
             "late_data_target",
             "late_data_hard_deadline",
             "reference_data_version",
@@ -193,10 +195,13 @@ class LiveRuntimeConfig:
             tpex_retry_start = time.fromisoformat(self.tpex_retry_start)
             soft_target = time.fromisoformat(self.soft_target)
             hard_deadline = time.fromisoformat(self.hard_deadline)
+            tpex_target = time.fromisoformat(self.tpex_daily_aggregate_target)
             late_data_target = time.fromisoformat(self.late_data_target)
             late_data_hard_deadline = time.fromisoformat(self.late_data_hard_deadline)
         except ValueError as exc:
             raise ValueError("session times must be valid ISO times") from exc
+        if not close_time <= tpex_target <= late_data_hard_deadline:
+            raise ValueError("tpex_daily_aggregate_target must be within the post-close window")
         if open_time >= close_time:
             raise ValueError("session_open must precede session_close")
         if not (
@@ -238,6 +243,9 @@ class LiveRuntimeConfig:
             tpex_retry_start=os.getenv("TOPICPILOT_LIVE_TPEX_RETRY_START", "15:52").strip(),
             soft_target=os.getenv("TOPICPILOT_LIVE_SOFT_TARGET", "16:07").strip(),
             hard_deadline=os.getenv("TOPICPILOT_LIVE_HARD_DEADLINE", "17:00").strip(),
+            tpex_daily_aggregate_target=os.getenv(
+                "TOPICPILOT_LIVE_TPEX_DAILY_AGGREGATE_TARGET", "17:01"
+            ).strip(),
             late_data_target=os.getenv("TOPICPILOT_LIVE_LATE_DATA_TARGET", "18:33").strip(),
             late_data_hard_deadline=os.getenv(
                 "TOPICPILOT_LIVE_LATE_DATA_HARD_DEADLINE", "20:10"
@@ -363,6 +371,7 @@ class LiveRuntimeConfig:
             "tpexRetryStart": self.tpex_retry_start,
             "softTarget": self.soft_target,
             "hardDeadline": self.hard_deadline,
+            "tpexDailyAggregateTarget": self.tpex_daily_aggregate_target,
             "lateDataTarget": self.late_data_target,
             "lateDataHardDeadline": self.late_data_hard_deadline,
             "movingAveragePeriod": self.moving_average_period,

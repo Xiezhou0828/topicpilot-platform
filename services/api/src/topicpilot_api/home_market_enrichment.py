@@ -21,12 +21,20 @@ from sqlalchemy.orm import Session
 from topicpilot_api.home_v2_publication import (
     SECTION_KEYS,
     _as_date,
+    _as_datetime,
+    _derived_total_turnover,
     _hash,
     _index_fact_input,
     _json_safe,
     _market_index_payload,
     _read_home_institutional_flow,
     latest_canonical_trading_date,
+)
+from topicpilot_api.market_data.aggregate_contract import (
+    TPEX_DAILY_AGGREGATE_ENDPOINT,
+    TPEX_DAILY_AGGREGATE_SOURCE,
+    TWSE_DAILY_AGGREGATE_SOURCE,
+    MarketAggregateResult,
 )
 from topicpilot_api.market_data.index_contract import (
     TPEX_DAILY_INDEX_ENDPOINT,
@@ -212,11 +220,180 @@ def _plan(
     )
 
 
+_COUNTS = ("eligible", "observed", "advance", "decline", "flat", "unavailable")
+
+
+def _aggregate_rows(overview: Mapping[str, Any], key: str) -> dict[str, dict]:
+    rows = overview.get(key)
+    if not isinstance(rows, list) or any(not isinstance(item, dict) for item in rows):
+        return {}
+    indexed = {item.get("market"): item for item in rows}
+    if len(indexed) != len(rows) or not {"TPE", "TWO"} <= indexed.keys():
+        return {}
+    return indexed
+
+
+def _official_aggregate(fact: MarketAggregateResult | None, day: date) -> bool:
+    if (
+        fact is None
+        or fact.market != "TWO"
+        or fact.trading_date != day
+        or fact.data_status != "AVAILABLE"
+        or fact.source != TPEX_DAILY_AGGREGATE_SOURCE
+        or fact.source_endpoint != TPEX_DAILY_AGGREGATE_ENDPOINT
+        or (fact.currency, fact.turnover_unit, fact.turnover_scale) != ("TWD", "TWD", 0)
+        or fact.turnover is None
+        or not fact.turnover.is_finite()
+        or fact.turnover < 0
+        or fact.turnover != fact.turnover.to_integral_value()
+        or not fact.response_content_hash
+    ):
+        return False
+    counts = (
+        fact.eligible,
+        fact.observed,
+        fact.advancers,
+        fact.decliners,
+        fact.unchanged,
+        fact.unavailable,
+    )
+    if not all(type(value) is int and value >= 0 for value in counts):
+        return False
+    eligible, observed, advance, decline, flat, unavailable = counts
+    return (
+        observed > 0 and observed == advance + decline + flat and observed + unavailable == eligible
+    )
+
+
+def _plan_tpex_aggregate(
+    overview: dict,
+    day: date,
+    fact: MarketAggregateResult | None,
+) -> tuple[bool, bool]:
+    """Update only whole-market report fields in the copied same-day overview."""
+    breadth = _aggregate_rows(overview, "breadth")
+    turnover = _aggregate_rows(overview, "turnover")
+    if not breadth or not turnover:
+        return False, False
+    b, t = breadth["TWO"], turnover["TWO"]
+    coverage = b.get("coverage")
+    if not isinstance(coverage, dict):
+        return False, False
+    ready_breadth = (
+        b.get("source") == TPEX_DAILY_AGGREGATE_SOURCE
+        and coverage.get("status") == "AVAILABLE"
+        and all(b.get(key) is not None for key in _COUNTS)
+    )
+    ready_turnover = (
+        t.get("status") == "AVAILABLE"
+        and t.get("value") is not None
+        and t.get("source") == TPEX_DAILY_AGGREGATE_SOURCE
+        and _as_date(t.get("tradingDate")) == day
+    )
+    if ready_breadth and ready_turnover:
+        return True, False
+    if not _official_aggregate(fact, day):
+        return False, False
+
+    # Don't overwrite published values or data from an unrecognized source.
+    if (
+        b.get("source") != TPEX_DAILY_AGGREGATE_SOURCE
+        or t.get("source") != TPEX_DAILY_AGGREGATE_SOURCE
+        or coverage.get("endpoint") != TPEX_DAILY_AGGREGATE_ENDPOINT
+        or (
+            not ready_breadth
+            and (
+                coverage.get("status") != "UNAVAILABLE"
+                or any(b.get(key) is not None for key in _COUNTS)
+            )
+        )
+        or (
+            not ready_turnover
+            and (
+                t.get("status") != "UNAVAILABLE"
+                or t.get("value") is not None
+                or "TOTAL" in turnover
+            )
+        )
+    ):
+        return False, False
+
+    if not ready_breadth:
+        b.update(
+            dict(
+                zip(
+                    _COUNTS,
+                    (
+                        fact.eligible,
+                        fact.observed,
+                        fact.advancers,
+                        fact.decliners,
+                        fact.unchanged,
+                        fact.unavailable,
+                    ),
+                    strict=True,
+                )
+            )
+        )
+        b["asOf"] = fact.as_of.isoformat()
+        coverage.update(
+            status="AVAILABLE", eligible=fact.eligible, observed=fact.observed, reasonCode=None
+        )
+        tpe = breadth["TPE"]
+        if (
+            tpe.get("source") == TWSE_DAILY_AGGREGATE_SOURCE
+            and (tpe.get("coverage") or {}).get("status") == "AVAILABLE"
+            and all(type(tpe.get(key)) is int and tpe[key] >= 0 for key in _COUNTS)
+        ):
+            combined = {key: tpe[key] + b[key] for key in _COUNTS}
+            observed = combined["advance"] + combined["decline"] + combined["flat"]
+            if observed:
+                overview["trackedStockCount"] = combined["eligible"]
+                overview["marketHealth"] = {
+                    "market": "TPE+TWO",
+                    "status": "AVAILABLE",
+                    "totalStocks": combined["eligible"],
+                    "observed": combined["observed"],
+                    "breadthEligible": observed,
+                    "advance": combined["advance"],
+                    "decline": combined["decline"],
+                    "flat": combined["flat"],
+                    "net": combined["advance"] - combined["decline"],
+                    "advancePct": round(combined["advance"] / observed * 100, 4),
+                    "declinePct": round(combined["decline"] / observed * 100, 4),
+                    "flatPct": round(combined["flat"] / observed * 100, 4),
+                    "unavailable": combined["unavailable"],
+                }
+    if not ready_turnover:
+        t.update(
+            tradingDate=day.isoformat(),
+            session="CLOSE",
+            value=int(fact.turnover),
+            currency="TWD",
+            unit="TWD",
+            scale=0,
+            asOf=fact.as_of.isoformat(),
+            lineage=fact.lineage,
+            status="AVAILABLE",
+            reasonCode=None,
+        )
+        listed = turnover["TPE"]
+        if "TOTAL" not in turnover and (
+            _as_date(listed.get("tradingDate")) == day and listed.get("session") == "CLOSE"
+        ):
+            total = _derived_total_turnover([listed, t])
+            if total is not None:
+                overview["turnover"].append(total)
+    return True, True
+
+
 def enrich_home_market_publication(
     session: Session,
     *,
     trading_date: date,
     index_fact: MarketIndexResult | None = None,
+    tpex_aggregate: MarketAggregateResult | None = None,
+    check_tpex_aggregate: bool = False,
     now: datetime | None = None,
     apply: bool = True,
 ) -> dict[str, Any]:
@@ -244,13 +421,21 @@ def enrich_home_market_publication(
     stored_flows = (current.payload.get("marketOverview") or {}).get("institutionFlows")
     # The caller may already have written source facts in this transaction.
     # Propagate SQL errors to the transaction owner without dropping the lock.
-    if _complete_flows(stored_flows, trading_date):
+    if check_tpex_aggregate or _complete_flows(stored_flows, trading_date):
         canonical = None
     else:
         canonical = _read_home_institutional_flow(session, trading_date, strict=True)
     updated, typed_index, changes = _plan(current.payload, trading_date, index_fact, canonical)
     result.update(changes)
-    if not (changes["indexChanged"] or changes["flowsChanged"]):
+    tpex_changed = False
+    if check_tpex_aggregate or tpex_aggregate is not None:
+        tpex_ready, tpex_changed = _plan_tpex_aggregate(
+            updated["marketOverview"],
+            trading_date,
+            tpex_aggregate,
+        )
+        result.update(tpexAggregateReady=tpex_ready, tpexAggregateChanged=tpex_changed)
+    if not (changes["indexChanged"] or changes["flowsChanged"] or tpex_changed):
         return {**result, "status": "NO_CHANGE"}
     sections = session.scalars(
         select(HomePublicationSection).where(HomePublicationSection.publication_id == current.id)
@@ -273,6 +458,19 @@ def enrich_home_market_publication(
         )
     ):
         return {**result, "status": "BLOCKED", "code": "HOME_LATE_DATA_TYPED_FACTS_MISMATCH"}
+    if tpex_changed:
+        aggregate_facts = [
+            row for row in facts if row.market == "TWO" and row.fact_type in {"BREADTH", "TURNOVER"}
+        ]
+        if len(aggregate_facts) != 2 or {row.fact_type for row in aggregate_facts} != {
+            "BREADTH",
+            "TURNOVER",
+        }:
+            return {
+                **result,
+                "status": "BLOCKED",
+                "code": "HOME_LATE_DATA_TYPED_AGGREGATE_MISMATCH",
+            }
     if not apply:
         return {**result, "status": "PLANNED"}
 
@@ -285,6 +483,8 @@ def enrich_home_market_publication(
         "tpexProviderProvenance": typed_index.get("providerProvenance") if typed_index else None,
         "institutionalFlow": canonical if changes["flowsChanged"] else None,
     }
+    if tpex_changed:
+        lineage["tpexDailyAggregateContentHash"] = tpex_aggregate.response_content_hash
     digest = _hash(lineage)
     dataset = f"home-late-market:{trading_date.isoformat()}:{digest}"
     updated["generatedAt"] = stamp
@@ -295,6 +495,8 @@ def enrich_home_market_publication(
         "lateMarketParent": current.source_dataset_id,
         "lateMarketLineageHash": digest,
     }
+    if tpex_changed:
+        envelope["lineage"]["tpexDailyAggregateContentHash"] = tpex_aggregate.response_content_hash
     updated = _json_safe(updated)
     values = _copy_columns(current)
     values.update(
@@ -336,7 +538,54 @@ def enrich_home_market_publication(
                     }
                 ),
             )
+        if tpex_changed and fact.publication_state == "UNAVAILABLE" and fact.market == "TWO":
+            overview = updated["marketOverview"]
+            if fact.fact_type == "BREADTH":
+                b = _aggregate_rows(overview, "breadth")["TWO"]
+                values.update(
+                    as_of_at=_as_datetime(b["asOf"]),
+                    source=b["source"],
+                    lineage=tpex_aggregate.lineage,
+                    publication_state="PUBLISHED",
+                    reason_code=None,
+                    coverage=b["coverage"],
+                )
+            if fact.fact_type == "TURNOVER":
+                t = _aggregate_rows(overview, "turnover")["TWO"]
+                values.update(
+                    value=t["value"],
+                    currency=t["currency"],
+                    unit=t["unit"],
+                    scale=t["scale"],
+                    as_of_at=_as_datetime(t["asOf"]),
+                    source=t["source"],
+                    lineage=t["lineage"],
+                    publication_state="PUBLISHED",
+                    reason_code=None,
+                )
         session.add(HomeMarketFact(publication_id=publication.id, **values))
+    if tpex_changed and not any(
+        fact.fact_type == "TURNOVER" and fact.market == "TOTAL" for fact in facts
+    ):
+        total = _aggregate_rows(updated["marketOverview"], "turnover").get("TOTAL")
+        if total is not None:
+            session.add(
+                HomeMarketFact(
+                    publication_id=publication.id,
+                    fact_type="TURNOVER",
+                    market="TOTAL",
+                    trading_date=trading_date,
+                    session="CLOSE",
+                    value=total["value"],
+                    currency=total["currency"],
+                    unit=total["unit"],
+                    scale=total["scale"],
+                    as_of_at=_as_datetime(total["asOf"]),
+                    source=total["source"],
+                    lineage=total["lineage"],
+                    publication_state="PUBLISHED",
+                )
+            )
     session.flush()
     superseded = session.scalar(
         text("""

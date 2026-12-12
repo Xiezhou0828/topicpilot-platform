@@ -6,7 +6,7 @@ import logging
 import threading
 import time
 from collections.abc import Callable
-from datetime import date, datetime, timezone
+from datetime import date, datetime, timedelta, timezone
 from datetime import time as clock_time
 
 from .collector import LiveCollector
@@ -49,6 +49,7 @@ class LiveScheduler:
         worker: object | None = None,
         post_close_runner: Callable[[], object] | None = None,
         optional_market_runner: Callable[[date], bool] | None = None,
+        tpex_daily_aggregate_runner: Callable[[date], bool] | None = None,
     ):
         self.collector = collector
         self.config = config
@@ -58,6 +59,7 @@ class LiveScheduler:
         self.worker = worker
         self.post_close_runner = post_close_runner
         self.optional_market_runner = optional_market_runner
+        self.tpex_daily_aggregate_runner = tpex_daily_aggregate_runner
         self.post_close_start = clock_time.fromisoformat(config.post_close_start)
         self.session_clock = MarketSessionClock(
             config.timezone_name,
@@ -96,6 +98,8 @@ class LiveScheduler:
         optional_market_date = None
         optional_market_pending = False
         optional_market_attempted = False
+        tpex_pending = False
+        tpex_next_attempt: datetime | None = None
         worker_started = False
         try:
             while not event.is_set():
@@ -160,11 +164,41 @@ class LiveScheduler:
                                     run_status == "SUCCESS"
                                     and getattr(result, "target_date", local_date) == local_date
                                 )
+                                tpex_pending = optional_market_pending
+                                tpex_next_attempt = None
                             else:
                                 log_event(
                                     self.logger,
                                     "post_close_retry_pending",
                                     status=run_status,
+                                )
+                    if (
+                        self.tpex_daily_aggregate_runner is not None
+                        and tpex_pending
+                        and optional_market_date == local_date
+                    ):
+                        stamp = self.session_clock.status(self.clock()).local_time
+                        target = clock_time.fromisoformat(self.config.tpex_daily_aggregate_target)
+                        deadline = clock_time.fromisoformat(self.config.late_data_hard_deadline)
+                        if stamp.time() > deadline:
+                            tpex_pending = False
+                            log_event(
+                                self.logger, "post_close_tpex_aggregate_deadline",
+                                targetDate=local_date.isoformat(),
+                            )
+                        elif stamp.time() >= target and (
+                            tpex_next_attempt is None or stamp >= tpex_next_attempt
+                        ):
+                            # One provider attempt per interval; never block the
+                            # worker in a sleep or repeat the price workflow.
+                            tpex_next_attempt = stamp + timedelta(minutes=5)
+                            try:
+                                tpex_pending = not self.tpex_daily_aggregate_runner(local_date)
+                            except Exception as exc:
+                                log_event(
+                                    self.logger, "post_close_tpex_aggregate_failed",
+                                    targetDate=local_date.isoformat(),
+                                    errorCode=getattr(exc, "code", type(exc).__name__),
                                 )
                     if (
                         self.optional_market_runner is not None

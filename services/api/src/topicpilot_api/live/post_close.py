@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import logging
 import time
 from collections.abc import Callable, Collection, Mapping
 from contextlib import suppress
@@ -83,6 +84,7 @@ from topicpilot_api.trading_status_authority import (
 
 from .checkpoint_contract import checkpoint_stable_hash
 from .config import LiveRuntimeConfig
+from .logging import log_event
 from .persistence import LiveRepository
 from .receipt import append_receipt_for_run
 from .session import MarketSessionClock
@@ -2404,6 +2406,7 @@ class PostCloseUpdater:
             point_count=point_count,
             failure_codes=tuple(sorted(set(failure_codes))),
             historical_recovery=historical_recovery,
+            defer_tpex_daily_aggregate=execution_mode == "SCHEDULED",
         )
 
     def _heartbeat(self, run_id: Any, now: datetime) -> None:
@@ -3117,6 +3120,7 @@ class PostCloseUpdater:
         point_count: int,
         failure_codes: Collection[str],
         historical_recovery: bool = False,
+        defer_tpex_daily_aggregate: bool = False,
     ) -> PostCloseRunResult:
         try:
             reconciliation = reconcile_daily_market(
@@ -3203,6 +3207,7 @@ class PostCloseUpdater:
                         retrieved_at=self._now(),
                         as_of=self._now(),
                         transport=_official_transport,
+                        defer_tpex=defer_tpex_daily_aggregate,
                     )
                 except Exception as exc:
                     self.session.rollback()
@@ -3587,6 +3592,59 @@ class PostCloseUpdater:
                 "available": 0,
                 "error": type(exc).__name__,
             }
+
+    def resume_tpex_daily_aggregate(self, trading_date: date) -> bool:
+        """Fetch one official report for today's published Home; never replay price work."""
+        now = self._now()
+        local = now.astimezone(ZoneInfo(self.config.timezone_name))
+        if trading_date != local.date() or local.time() > clock_time.fromisoformat(
+            self.config.late_data_hard_deadline
+        ):
+            return True
+        if local.time() < clock_time.fromisoformat(self.config.tpex_daily_aggregate_target):
+            return False
+
+        try:
+            preview = enrich_home_market_publication(
+                self.session, trading_date=trading_date, now=now,
+                apply=False, check_tpex_aggregate=True,
+            )
+            self.session.rollback()
+            if preview["status"] == "BLOCKED":
+                return False
+            if preview["tpexAggregateReady"]:
+                return True
+            (fact,) = fetch_official_market_aggregates(
+                target_date=trading_date, retrieved_at=now, as_of=now,
+                transport=_official_transport, tpex_only=True,
+            )
+            result: dict[str, Any] = {"status": "PROVIDER_UNAVAILABLE"}
+            if fact.data_status == "AVAILABLE":
+                result = enrich_home_market_publication(
+                    self.session, trading_date=trading_date, now=self._now(),
+                    tpex_aggregate=fact, check_tpex_aggregate=True,
+                )
+                if result["status"] == "UPDATED":
+                    self.session.commit()
+            ready = result["status"] != "BLOCKED" and bool(result.get("tpexAggregateReady"))
+            log_event(
+                logging.getLogger("topicpilot.live.post_close"),
+                "post_close_tpex_aggregate_attempt",
+                targetDate=trading_date.isoformat(),
+                endpoint=fact.source_endpoint,
+                status=result["status"],
+                reasonCode=result.get("code") or (
+                    None if ready else (
+                        fact.status_reason if fact.data_status != "AVAILABLE"
+                        else "HOME_TPEX_AGGREGATE_NOT_APPLIED"
+                    )
+                ),
+                providerDiagnostics=fact.provider_diagnostics,
+                responseContentHash=fact.response_content_hash,
+            )
+            return ready
+        finally:
+            self.session.rollback()
 
     def resume_optional_home_market(self, trading_date: date) -> bool:
         """Enrich only a published, completed current session; never replay price work."""
