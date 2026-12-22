@@ -55,3 +55,15 @@ test("Preview and API error boundaries remain explicit", async () => {
   assert.match(css, /@media\(max-width:720px\)/);
   assert.doesNotMatch(page, /DiagnosticsSection|工程診斷|lineage/);
 });
+
+test("Primary and secondary membership do not imply structural roles", async () => {
+  const [page, api] = await Promise.all([
+    read("components/v2/TopicDetailPage.tsx"),
+    read("lib/topic-api.ts"),
+  ]);
+  assert.match(page, /<th>題材關聯<\/th><th>結構角色<\/th>/);
+  assert.match(page, /membershipCopy\(member\.relationType\)/);
+  assert.doesNotMatch(api, /PRIMARY:\s*"代表股"|SECONDARY:\s*"核心股"/);
+  const catalogMapper = api.split("function constituentsFromCatalog")[1].split("function detailFromCatalog")[0];
+  assert.match(catalogMapper, /relationType: item\.relationType,\s*role: null/);
+});

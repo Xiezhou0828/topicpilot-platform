@@ -190,7 +190,7 @@ jobs:
           assert (counts.total, counts.retired, revision) == (
               132,
               0,
-              "0052_company_research_publications",
+              "0053_v20_topic_research",
           ), (counts, revision)
           PY
       - name: Production forensic disposable PostgreSQL privilege test

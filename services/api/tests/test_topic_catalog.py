@@ -4,6 +4,7 @@ import json
 from datetime import date, datetime
 from time import perf_counter
 
+import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy.exc import SQLAlchemyError
 
@@ -13,7 +14,9 @@ from topicpilot_api.topic_catalog import (
     FORMAL_CURRENT_SNAPSHOT_ROWS_SQL,
     FORMAL_MAPPING_EARLIEST_DATE,
     MAX_HISTORY_DAYS,
+    TopicCatalogUnavailable,
     read_formal_snapshot_history,
+    read_topic_minimum,
     read_topic_minimum_page,
 )
 from topicpilot_api.topic_catalog_schemas import (
@@ -21,6 +24,7 @@ from topicpilot_api.topic_catalog_schemas import (
     TopicMinimumSummaryReadPage,
     TopicSnapshotHistoryReadPage,
 )
+from topicpilot_api.topic_catalog_scope import CatalogDisplayScope, CatalogLabel
 
 
 class _Result:
@@ -422,3 +426,53 @@ def test_minimum_api_routes_serialize_identity_and_parent_fail_closed_boundary()
     assert catalog.json()["items"][1]["members"][0]["code"] == "2330"
     assert parent_snapshot.status_code == 200
     assert parent_snapshot.json()["availability"]["state"] == "NOT_APPLICABLE"
+
+
+def test_catalog_display_scope_uses_materialized_rows_without_rewriting_history() -> None:
+    session = _Session(snapshot_rows=[_snapshot_row()])
+    effective = date(2026, 8, 15)
+    scope = CatalogDisplayScope(
+        effective,
+        (
+            CatalogLabel("parent-id", "energy", "Energy"),
+            CatalogLabel("leaf-id", "new-solar", "New solar", "parent-id"),
+        ),
+        (("leaf-id", "instrument-id", "PRIMARY"),),
+    )
+    original_execute = session.execute
+
+    def execute(statement, params=None):
+        result = original_execute(statement, params)
+        if "FROM topicpilot.instrument_topic_relations r" in statement.text:
+            for row in result.rows:
+                if "relation_type" in row:
+                    row["relation_type"] = "PRIMARY"
+        return result
+
+    session.execute = execute
+
+    historical = read_topic_minimum(session, "solar", as_of=date(2026, 8, 14), display_scope=scope)
+    assert historical["slug"] == "solar"
+    current = read_topic_minimum(session, "new-solar", as_of=effective, display_scope=scope)
+    assert current["topicId"] == historical["topicId"]
+    assert current["members"] == historical["members"]
+    assert current["currentFormalSnapshot"]["snapshot"] is None
+    full = read_topic_minimum_page(session, as_of=effective, display_scope=scope)
+    assert full["items"][0]["hierarchy"]["children"][0]["slug"] == "new-solar"
+    summary = read_topic_minimum_page(session, as_of=effective, view="summary", display_scope=scope)
+    assert summary["total"] == full["total"] == 2
+    assert summary["items"][1]["memberCount"] == 1
+    assert summary["items"][1]["slug"] == "new-solar"
+
+
+def test_missing_scope_is_not_silently_replaced_by_old_catalog() -> None:
+    scope = CatalogDisplayScope(
+        date(2026, 8, 14),
+        (
+            CatalogLabel("parent-id", "energy", "Energy"),
+            CatalogLabel("leaf-id", "solar", "Solar", "parent-id"),
+        ),
+        (("leaf-id", "missing-instrument-id", "PRIMARY"),),
+    )
+    with pytest.raises(TopicCatalogUnavailable, match="Selected catalog version is incomplete"):
+        read_topic_minimum_page(_Session(), as_of=date(2026, 8, 15), display_scope=scope)

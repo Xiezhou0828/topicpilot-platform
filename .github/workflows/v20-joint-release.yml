@@ -1,0 +1,226 @@
+name: Production v20 joint release (protected)
+on:
+  workflow_dispatch:
+    inputs:
+      mode:
+        type: choice
+        options: [dry-run, apply]
+        required: true
+      plan_sha256:
+        type: string
+        required: true
+      packet_sha256:
+        type: string
+        required: true
+      packet_parts:
+        type: number
+        required: true
+      revision:
+        type: string
+        required: true
+      confirmation:
+        type: string
+        required: false
+permissions:
+  contents: read
+concurrency:
+  group: topicpilot-production-db-maintenance
+  cancel-in-progress: false
+jobs:
+  release:
+    if: github.ref == 'refs/heads/main' && github.ref_protected
+    runs-on: ubuntu-latest
+    environment: production-db-maintenance
+    timeout-minutes: 25
+    env:
+      PLAN_SHA256: ${{ inputs.plan_sha256 }}
+      PACKET_SHA256: ${{ inputs.packet_sha256 }}
+      PACKET_PARTS: ${{ inputs.packet_parts }}
+      APPROVED_REVISION: ${{ inputs.revision }}
+      CONFIRMATION: ${{ inputs.confirmation }}
+      JOINT_PACKET_DIR: ${{ runner.temp }}/v20-private-packet
+      PRIVATE_ENCODED: ${{ runner.temp }}/v20-private-packet.b64
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m pip install -e services/api
+      - name: Check revision and packet bounds
+        run: |
+          set -euo pipefail
+          test "$GITHUB_SHA" = "$APPROVED_REVISION"
+          [[ "$PACKET_PARTS" =~ ^[0-9]+$ ]] && (( PACKET_PARTS >= 1 && PACKET_PARTS <= 60 ))
+          [[ "$PLAN_SHA256" =~ ^[0-9a-f]{64}$ ]] && [[ "$PACKET_SHA256" =~ ^[0-9a-f]{64}$ ]]
+          umask 077
+          : > "$PRIVATE_ENCODED"
+      - name: Stage private packet segments 1-10
+        env:
+          PART_1: ${{ secrets.TOPICPILOT_V20_PACKET_1 }}
+          PART_2: ${{ secrets.TOPICPILOT_V20_PACKET_2 }}
+          PART_3: ${{ secrets.TOPICPILOT_V20_PACKET_3 }}
+          PART_4: ${{ secrets.TOPICPILOT_V20_PACKET_4 }}
+          PART_5: ${{ secrets.TOPICPILOT_V20_PACKET_5 }}
+          PART_6: ${{ secrets.TOPICPILOT_V20_PACKET_6 }}
+          PART_7: ${{ secrets.TOPICPILOT_V20_PACKET_7 }}
+          PART_8: ${{ secrets.TOPICPILOT_V20_PACKET_8 }}
+          PART_9: ${{ secrets.TOPICPILOT_V20_PACKET_9 }}
+          PART_10: ${{ secrets.TOPICPILOT_V20_PACKET_10 }}
+        run: |
+          set -euo pipefail
+          umask 077
+          for n in $(seq 1 10); do
+            if (( n > PACKET_PARTS )); then continue; fi
+            key="PART_$n"
+            piece="${!key}"
+            test -n "$piece" && (( ${#piece} <= 49152 ))
+            printf '%s' "$piece" >> "$PRIVATE_ENCODED"
+          done
+      - name: Stage private packet segments 11-20
+        env:
+          PART_11: ${{ secrets.TOPICPILOT_V20_PACKET_11 }}
+          PART_12: ${{ secrets.TOPICPILOT_V20_PACKET_12 }}
+          PART_13: ${{ secrets.TOPICPILOT_V20_PACKET_13 }}
+          PART_14: ${{ secrets.TOPICPILOT_V20_PACKET_14 }}
+          PART_15: ${{ secrets.TOPICPILOT_V20_PACKET_15 }}
+          PART_16: ${{ secrets.TOPICPILOT_V20_PACKET_16 }}
+          PART_17: ${{ secrets.TOPICPILOT_V20_PACKET_17 }}
+          PART_18: ${{ secrets.TOPICPILOT_V20_PACKET_18 }}
+          PART_19: ${{ secrets.TOPICPILOT_V20_PACKET_19 }}
+          PART_20: ${{ secrets.TOPICPILOT_V20_PACKET_20 }}
+        run: |
+          set -euo pipefail
+          umask 077
+          for n in $(seq 11 20); do
+            if (( n > PACKET_PARTS )); then continue; fi
+            key="PART_$n"
+            piece="${!key}"
+            test -n "$piece" && (( ${#piece} <= 49152 ))
+            printf '%s' "$piece" >> "$PRIVATE_ENCODED"
+          done
+      - name: Stage private packet segments 21-30
+        env:
+          PART_21: ${{ secrets.TOPICPILOT_V20_PACKET_21 }}
+          PART_22: ${{ secrets.TOPICPILOT_V20_PACKET_22 }}
+          PART_23: ${{ secrets.TOPICPILOT_V20_PACKET_23 }}
+          PART_24: ${{ secrets.TOPICPILOT_V20_PACKET_24 }}
+          PART_25: ${{ secrets.TOPICPILOT_V20_PACKET_25 }}
+          PART_26: ${{ secrets.TOPICPILOT_V20_PACKET_26 }}
+          PART_27: ${{ secrets.TOPICPILOT_V20_PACKET_27 }}
+          PART_28: ${{ secrets.TOPICPILOT_V20_PACKET_28 }}
+          PART_29: ${{ secrets.TOPICPILOT_V20_PACKET_29 }}
+          PART_30: ${{ secrets.TOPICPILOT_V20_PACKET_30 }}
+        run: |
+          set -euo pipefail
+          umask 077
+          for n in $(seq 21 30); do
+            if (( n > PACKET_PARTS )); then continue; fi
+            key="PART_$n"
+            piece="${!key}"
+            test -n "$piece" && (( ${#piece} <= 49152 ))
+            printf '%s' "$piece" >> "$PRIVATE_ENCODED"
+          done
+      - name: Stage private packet segments 31-40
+        env:
+          PART_31: ${{ secrets.TOPICPILOT_V20_PACKET_31 }}
+          PART_32: ${{ secrets.TOPICPILOT_V20_PACKET_32 }}
+          PART_33: ${{ secrets.TOPICPILOT_V20_PACKET_33 }}
+          PART_34: ${{ secrets.TOPICPILOT_V20_PACKET_34 }}
+          PART_35: ${{ secrets.TOPICPILOT_V20_PACKET_35 }}
+          PART_36: ${{ secrets.TOPICPILOT_V20_PACKET_36 }}
+          PART_37: ${{ secrets.TOPICPILOT_V20_PACKET_37 }}
+          PART_38: ${{ secrets.TOPICPILOT_V20_PACKET_38 }}
+          PART_39: ${{ secrets.TOPICPILOT_V20_PACKET_39 }}
+          PART_40: ${{ secrets.TOPICPILOT_V20_PACKET_40 }}
+        run: |
+          set -euo pipefail
+          umask 077
+          for n in $(seq 31 40); do
+            if (( n > PACKET_PARTS )); then continue; fi
+            key="PART_$n"
+            piece="${!key}"
+            test -n "$piece" && (( ${#piece} <= 49152 ))
+            printf '%s' "$piece" >> "$PRIVATE_ENCODED"
+          done
+      - name: Stage private packet segments 41-50
+        env:
+          PART_41: ${{ secrets.TOPICPILOT_V20_PACKET_41 }}
+          PART_42: ${{ secrets.TOPICPILOT_V20_PACKET_42 }}
+          PART_43: ${{ secrets.TOPICPILOT_V20_PACKET_43 }}
+          PART_44: ${{ secrets.TOPICPILOT_V20_PACKET_44 }}
+          PART_45: ${{ secrets.TOPICPILOT_V20_PACKET_45 }}
+          PART_46: ${{ secrets.TOPICPILOT_V20_PACKET_46 }}
+          PART_47: ${{ secrets.TOPICPILOT_V20_PACKET_47 }}
+          PART_48: ${{ secrets.TOPICPILOT_V20_PACKET_48 }}
+          PART_49: ${{ secrets.TOPICPILOT_V20_PACKET_49 }}
+          PART_50: ${{ secrets.TOPICPILOT_V20_PACKET_50 }}
+        run: |
+          set -euo pipefail
+          umask 077
+          for n in $(seq 41 50); do
+            if (( n > PACKET_PARTS )); then continue; fi
+            key="PART_$n"
+            piece="${!key}"
+            test -n "$piece" && (( ${#piece} <= 49152 ))
+            printf '%s' "$piece" >> "$PRIVATE_ENCODED"
+          done
+      - name: Stage private packet segments 51-60
+        env:
+          PART_51: ${{ secrets.TOPICPILOT_V20_PACKET_51 }}
+          PART_52: ${{ secrets.TOPICPILOT_V20_PACKET_52 }}
+          PART_53: ${{ secrets.TOPICPILOT_V20_PACKET_53 }}
+          PART_54: ${{ secrets.TOPICPILOT_V20_PACKET_54 }}
+          PART_55: ${{ secrets.TOPICPILOT_V20_PACKET_55 }}
+          PART_56: ${{ secrets.TOPICPILOT_V20_PACKET_56 }}
+          PART_57: ${{ secrets.TOPICPILOT_V20_PACKET_57 }}
+          PART_58: ${{ secrets.TOPICPILOT_V20_PACKET_58 }}
+          PART_59: ${{ secrets.TOPICPILOT_V20_PACKET_59 }}
+          PART_60: ${{ secrets.TOPICPILOT_V20_PACKET_60 }}
+        run: |
+          set -euo pipefail
+          umask 077
+          for n in $(seq 51 60); do
+            if (( n > PACKET_PARTS )); then continue; fi
+            key="PART_$n"
+            piece="${!key}"
+            test -n "$piece" && (( ${#piece} <= 49152 ))
+            printf '%s' "$piece" >> "$PRIVATE_ENCODED"
+          done
+      - name: Reconstruct and verify private packet
+        run: python -m topicpilot_api.v20_packet_transport "$PRIVATE_ENCODED" "$JOINT_PACKET_DIR" "$PACKET_SHA256"
+      - name: Require exact owner approval before any migration
+        if: inputs.mode == 'apply'
+        run: |
+          python - <<'PY'
+          import os
+          from pathlib import Path
+          from topicpilot_api.v20_joint_release_workflow import approved_inputs
+          _, _, seal, _, _, _ = approved_inputs(Path(os.environ['JOINT_PACKET_DIR']), os.environ['PLAN_SHA256'])
+          if os.environ['CONFIRMATION'] != f"APPLY JOINT V20 {seal} {os.environ['GITHUB_SHA']}":
+              raise SystemExit('EXACT_JOINT_APPROVAL_REQUIRED')
+          PY
+      - name: Fresh read-only production preflight
+        env:
+          MODE: dry-run
+          DATABASE_URL: ${{ secrets.TOPICPILOT_PRODUCTION_DATABASE_URL }}
+          EXPECTED_HOST: ${{ vars.TOPICPILOT_V20_MAINTENANCE_HOST }}
+          EXPECTED_DATABASE: ${{ vars.TOPICPILOT_V20_MAINTENANCE_DATABASE }}
+          EXPECTED_ROLE: ${{ vars.TOPICPILOT_V20_MAINTENANCE_ROLE }}
+        run: python -m topicpilot_api.v20_joint_release_workflow
+      - name: Apply additive research schema after explicit approval
+        if: inputs.mode == 'apply'
+        env:
+          MIGRATION_DATABASE_URL: ${{ secrets.TOPICPILOT_PRODUCTION_DATABASE_URL }}
+        run: alembic -c services/api/alembic.ini upgrade 0053_v20_topic_research
+      - name: Apply one sealed joint transaction
+        if: inputs.mode == 'apply'
+        env:
+          MODE: apply
+          DATABASE_URL: ${{ secrets.TOPICPILOT_PRODUCTION_DATABASE_URL }}
+          EXPECTED_HOST: ${{ vars.TOPICPILOT_V20_MAINTENANCE_HOST }}
+          EXPECTED_DATABASE: ${{ vars.TOPICPILOT_V20_MAINTENANCE_DATABASE }}
+          EXPECTED_ROLE: ${{ vars.TOPICPILOT_V20_MAINTENANCE_ROLE }}
+        run: python -m topicpilot_api.v20_joint_release_workflow

@@ -139,6 +139,19 @@ export function researchViewFor(code: string, data: CompanyResearchV4 | null): C
     return oldCodes.has(code) && (!data || (data.stockCode === code && (data.publicationStatus === "NOT_CONNECTED" || data.publicationStatus === "UNPUBLISHED")))
       ? getPreviewStockResearch(code) : null;
   }
+  return projectCompanyResearchV4(code, data);
+}
+
+/** Shared presentation of a V4 envelope. Public callers still require PUBLISHED. */
+export function privateResearchPreviewViewFor(
+  code: string, data: (CompanyResearchV4 & { previewOnly?: boolean }) | null,
+): CompanyResearchViewV2 | null {
+  if (!data || data.stockCode !== code || data.contractVersion !== "company-research-frontend.v4"
+      || data.publicationStatus !== "UNPUBLISHED" || data.previewOnly !== true) return null;
+  return projectCompanyResearchV4(code, data);
+}
+
+function projectCompanyResearchV4(code: string, data: CompanyResearchV4): CompanyResearchViewV2 {
   const sections = data.sections;
   const overview = data.overviewData;
   const business = sections?.productsAndMarket;
@@ -169,10 +182,10 @@ export function researchViewFor(code: string, data: CompanyResearchV4 | null): C
   return {
     schemaVersion: "company-research-view.v2",
     inputSchemaVersion: data.contractVersion,
-    researchId: "formal-v4-" + code,
+    researchId: (data.publicationStatus === "PUBLISHED" ? "formal-v4-" : "private-preview-v4-") + code,
     stock: { code, nameZh: data.displayName ?? code },
     researchAsOf: data.researchAsOf,
-    publicationStatus: "PUBLISHED",
+    publicationStatus: data.publicationStatus,
     groups: [
       { id: "company_overview", title: "公司介紹", summary: sections?.companyAndBusiness?.summary,
         positioning: sections?.companyAndBusiness?.summary ?? overview?.businessModel?.shortDesc,

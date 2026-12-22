@@ -49,8 +49,15 @@ class StructuralRoleArtifact:
 
 def parse_artifact(payload: dict[str, Any]) -> StructuralRoleArtifact:
     required = {
-        "schemaVersion", "authorityVersion", "artifactSha256", "sourceMasterSha256",
-        "targetEnvironment", "targetDatabase", "approvalReference", "effectiveDate", "rows",
+        "schemaVersion",
+        "authorityVersion",
+        "artifactSha256",
+        "sourceMasterSha256",
+        "targetEnvironment",
+        "targetDatabase",
+        "approvalReference",
+        "effectiveDate",
+        "rows",
     }
     missing = sorted(required - payload.keys())
     if missing:
@@ -91,9 +98,8 @@ def parse_artifact(payload: dict[str, Any]) -> StructuralRoleArtifact:
             f"{payload['sourceMasterSha256']}:{identity[0]}:{identity[1]}:"
             f"{topic_id}:{row.get('relationType')}:{payload['effectiveDate']}"
         )
-        if (
-            not relation_version
-            or relation_id != uuid.uuid5(RELATION_NAMESPACE, deterministic_name)
+        if not relation_version or relation_id != uuid.uuid5(
+            RELATION_NAMESPACE, deterministic_name
         ):
             raise StructuralRoleAuthorityError(
                 "relation UUID/version is not deterministic canonical authority"
@@ -133,9 +139,21 @@ def _target_guard(
         raise StructuralRoleAuthorityError("runtime environment is not exact production target")
     if session.bind is None or session.bind.dialect.name != "postgresql":
         raise StructuralRoleAuthorityError("activation requires PostgreSQL")
-    actual = session.execute(text("select current_database()")) .scalar_one()
+    actual = session.execute(text("select current_database()")).scalar_one()
     if actual != database or database != artifact.target_database:
         raise StructuralRoleAuthorityError("database identity mismatch")
+
+
+def validate_resolved_leaf_scope(artifact: StructuralRoleArtifact, resolved_topic_ids) -> None:
+    """Require the exact identities sealed in the versioned authority artifact."""
+    expected = {UUID(str(row["topicId"])) for row in artifact.rows}
+    actual = {UUID(str(value)) for value in resolved_topic_ids}
+    if (
+        not expected
+        or len(expected) != int(artifact.payload["expectedLeafCount"])
+        or actual != expected
+    ):
+        raise StructuralRoleAuthorityError("authority does not cover exact approved Leaf scope")
 
 
 def _resolve(
@@ -143,24 +161,27 @@ def _resolve(
 ) -> list[tuple[InstrumentTopicRelation, dict[str, Any]]]:
     resolved: list[tuple[InstrumentTopicRelation, dict[str, Any]]] = []
     for item in artifact.rows:
-        rows = list(session.execute(
-            select(InstrumentTopicRelation, Topic)
-            .join(Instrument, Instrument.id == InstrumentTopicRelation.instrument_id)
-            .join(Market, Market.id == Instrument.market_id)
-            .join(Topic, Topic.id == InstrumentTopicRelation.topic_id)
-            .where(
-                Topic.id == UUID(str(item["topicId"])),
-                Market.code == item["marketCode"],
-                Instrument.instrument_code == item["instrumentCode"],
-                (Instrument.valid_from.is_(None))
-                | (Instrument.valid_from <= artifact.effective_date),
-                (Instrument.valid_to.is_(None))
-                | (Instrument.valid_to >= artifact.effective_date),
-                InstrumentTopicRelation.valid_from <= artifact.effective_date,
-                (InstrumentTopicRelation.valid_to.is_(None))
-                | (InstrumentTopicRelation.valid_to >= artifact.effective_date),
-            ).with_for_update()
-        ))
+        rows = list(
+            session.execute(
+                select(InstrumentTopicRelation, Topic)
+                .join(Instrument, Instrument.id == InstrumentTopicRelation.instrument_id)
+                .join(Market, Market.id == Instrument.market_id)
+                .join(Topic, Topic.id == InstrumentTopicRelation.topic_id)
+                .where(
+                    Topic.id == UUID(str(item["topicId"])),
+                    Market.code == item["marketCode"],
+                    Instrument.instrument_code == item["instrumentCode"],
+                    (Instrument.valid_from.is_(None))
+                    | (Instrument.valid_from <= artifact.effective_date),
+                    (Instrument.valid_to.is_(None))
+                    | (Instrument.valid_to >= artifact.effective_date),
+                    InstrumentTopicRelation.valid_from <= artifact.effective_date,
+                    (InstrumentTopicRelation.valid_to.is_(None))
+                    | (InstrumentTopicRelation.valid_to >= artifact.effective_date),
+                )
+                .with_for_update()
+            )
+        )
         if len(rows) != 1:
             raise StructuralRoleAuthorityError("relation identity does not resolve exactly once")
         relation, topic = rows[0]
@@ -169,10 +190,7 @@ def _resolve(
                 "obsolete Topic cannot receive active role authority"
             )
         resolved.append((relation, item))
-    if len({relation.topic_id for relation, _ in resolved}) != 107:
-        raise StructuralRoleAuthorityError(
-            "authority does not cover exactly 107 active Leaf topics"
-        )
+    validate_resolved_leaf_scope(artifact, (relation.topic_id for relation, _ in resolved))
     return resolved
 
 
@@ -197,10 +215,13 @@ def activate(
     with session.begin():
         resolved = _resolve(session, artifact)
         conflicts = [
-            relation for relation, item in resolved
+            relation
+            for relation, item in resolved
             if relation.authority_version == artifact.authority_version
-            and (relation.structural_role != item["structuralRole"]
-                 or relation.source_artifact_hash != artifact.artifact_sha256)
+            and (
+                relation.structural_role != item["structuralRole"]
+                or relation.source_artifact_hash != artifact.artifact_sha256
+            )
         ]
         if conflicts:
             raise StructuralRoleAuthorityError("authority version exists with conflicting content")
@@ -217,11 +238,13 @@ def activate(
                 )
                 relation.source_artifact_hash = artifact.artifact_sha256
                 relation.approval_reference = artifact.approval_reference
-                relation.lineage_hash = _hash({
-                    "artifactSha256": artifact.artifact_sha256,
-                    "relationId": str(relation.id),
-                    "role": item["structuralRole"],
-                })
+                relation.lineage_hash = _hash(
+                    {
+                        "artifactSha256": artifact.artifact_sha256,
+                        "relationId": str(relation.id),
+                        "role": item["structuralRole"],
+                    }
+                )
                 changed += 1
             session.flush()
             readback = _resolve(session, artifact)
@@ -239,7 +262,7 @@ def activate(
         "authorityVersion": artifact.authority_version,
         "artifactSha256": artifact.artifact_sha256,
         "relationCount": len(artifact.rows),
-        "leafCount": 107,
+        "leafCount": int(artifact.payload["expectedLeafCount"]),
         "rowsChanged": changed,
         "transactional": True,
     }
@@ -264,14 +287,11 @@ def reconcile_deterministic_corrections(
     if not relation_ids:
         raise StructuralRoleAuthorityError("correction plan is empty")
     required = (
-        f"RECONCILE:{artifact.authority_version}:{artifact.artifact_sha256}:"
-        f"{len(relation_ids)}"
+        f"RECONCILE:{artifact.authority_version}:{artifact.artifact_sha256}:{len(relation_ids)}"
     )
     if not dry_run and confirmation != required:
         raise StructuralRoleAuthorityError("exact reconciliation confirmation is required")
-    artifact_by_id = {
-        str(item["relationId"]): item for item in artifact.rows
-    }
+    artifact_by_id = {str(item["relationId"]): item for item in artifact.rows}
     if len(artifact_by_id) != len(artifact.rows):
         raise StructuralRoleAuthorityError("artifact contains duplicate relation IDs")
     if any(relation_id not in artifact_by_id for relation_id in relation_ids):
@@ -306,9 +326,7 @@ def reconcile_deterministic_corrections(
                     f"correction plan row is no longer invalid: {relation_id}"
                 )
             if item["structuralRole"] not in ALLOWED_ROLES:
-                raise StructuralRoleAuthorityError(
-                    f"artifact role is invalid: {relation_id}"
-                )
+                raise StructuralRoleAuthorityError(f"artifact role is invalid: {relation_id}")
             previous = {
                 "structuralRole": relation.structural_role,
                 "approvalState": relation.approval_state,
@@ -322,9 +340,7 @@ def reconcile_deterministic_corrections(
             relation.structural_role = item["structuralRole"]
             relation.approval_state = "APPROVED"
             relation.authority_version = artifact.authority_version
-            relation.source_artifact_id = (
-                f"structural-role-authority:{artifact.authority_version}"
-            )
+            relation.source_artifact_id = f"structural-role-authority:{artifact.authority_version}"
             relation.source_artifact_hash = artifact.artifact_sha256
             relation.approval_reference = artifact.approval_reference
             relation.correction_sequence = correction_sequence
@@ -390,9 +406,7 @@ def materialize_missing_relations(
     with session.begin():
         inserts: list[tuple[dict[str, Any], Instrument, Topic]] = []
         existing_count = 0
-        market_by_id = {
-            market.id: market.code for market in session.scalars(select(Market)).all()
-        }
+        market_by_id = {market.id: market.code for market in session.scalars(select(Market)).all()}
         instruments_by_identity: dict[tuple[str, str], list[Instrument]] = {}
         for instrument in session.scalars(select(Instrument)).all():
             identity = (
@@ -400,14 +414,10 @@ def materialize_missing_relations(
                 instrument.instrument_code,
             )
             instruments_by_identity.setdefault(identity, []).append(instrument)
-        topics_by_id = {
-            topic.id: topic for topic in session.scalars(select(Topic)).all()
-        }
+        topics_by_id = {topic.id: topic for topic in session.scalars(select(Topic)).all()}
         relations_by_identity: dict[tuple[UUID, UUID], list[InstrumentTopicRelation]] = {}
         relations_by_id: dict[UUID, InstrumentTopicRelation] = {}
-        for relation in session.scalars(
-            select(InstrumentTopicRelation).with_for_update()
-        ).all():
+        for relation in session.scalars(select(InstrumentTopicRelation).with_for_update()).all():
             relations_by_identity.setdefault(
                 (relation.instrument_id, relation.topic_id), []
             ).append(relation)
@@ -427,8 +437,7 @@ def materialize_missing_relations(
                 instrument.valid_from is not None
                 and instrument.valid_from > artifact.effective_date
             ) or (
-                instrument.valid_to is not None
-                and instrument.valid_to < artifact.effective_date
+                instrument.valid_to is not None and instrument.valid_to < artifact.effective_date
             ):
                 raise StructuralRoleAuthorityError(
                     "relation effective date is outside canonical Instrument validity"
@@ -468,25 +477,27 @@ def materialize_missing_relations(
                     "sourceReference": item["sourceReference"],
                     "operator": operator,
                 }
-                session.add(InstrumentTopicRelation(
-                    id=UUID(str(item["relationId"])),
-                    instrument_id=instrument.id,
-                    topic_id=topic.id,
-                    relation_type=item["relationType"],
-                    relation_version=item["relationVersion"],
-                    valid_from=artifact.effective_date,
-                    valid_to=None,
-                    relationship_metadata={"canonicalAuthority": lineage},
-                    structural_role=item["structuralRole"],
-                    approval_state="APPROVED",
-                    authority_version=artifact.authority_version,
-                    source_artifact_id=(
-                        f"structural-role-authority:{artifact.authority_version}"
-                    ),
-                    source_artifact_hash=artifact.artifact_sha256,
-                    approval_reference=artifact.approval_reference,
-                    lineage_hash=_hash({**lineage, "relationId": item["relationId"]}),
-                ))
+                session.add(
+                    InstrumentTopicRelation(
+                        id=UUID(str(item["relationId"])),
+                        instrument_id=instrument.id,
+                        topic_id=topic.id,
+                        relation_type=item["relationType"],
+                        relation_version=item["relationVersion"],
+                        valid_from=artifact.effective_date,
+                        valid_to=None,
+                        relationship_metadata={"canonicalAuthority": lineage},
+                        structural_role=item["structuralRole"],
+                        approval_state="APPROVED",
+                        authority_version=artifact.authority_version,
+                        source_artifact_id=(
+                            f"structural-role-authority:{artifact.authority_version}"
+                        ),
+                        source_artifact_hash=artifact.artifact_sha256,
+                        approval_reference=artifact.approval_reference,
+                        lineage_hash=_hash({**lineage, "relationId": item["relationId"]}),
+                    )
+                )
             session.flush()
         else:
             session.rollback()
@@ -494,7 +505,9 @@ def materialize_missing_relations(
         "operation": (
             "RELATION_DRY_RUN_PASS"
             if dry_run
-            else "RELATIONS_MATERIALIZED" if inserts else "RELATIONS_ALREADY_MATERIALIZED"
+            else "RELATIONS_MATERIALIZED"
+            if inserts
+            else "RELATIONS_ALREADY_MATERIALIZED"
         ),
         "existingRelationsPreserved": existing_count,
         "newRelationsCreated": 0 if dry_run else len(inserts),

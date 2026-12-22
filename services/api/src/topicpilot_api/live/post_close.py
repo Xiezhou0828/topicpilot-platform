@@ -1105,9 +1105,7 @@ class PostCloseUpdater:
             metadata["recoveryOfRunId"] = str(recovery_of_run_id)
         if recovery_of_run_id is None:
             metadata["recoveryStrategy"] = (
-                "NEW_HISTORY_RUN"
-                if execution_scope == HISTORY_RECOVERY
-                else "NORMAL_CURRENT_DAY"
+                "NEW_HISTORY_RUN" if execution_scope == HISTORY_RECOVERY else "NORMAL_CURRENT_DAY"
             )
         else:
             metadata["recoveryStrategy"] = "EXPLICIT_RECOVERY_REFERENCE"
@@ -1289,9 +1287,7 @@ class PostCloseUpdater:
         if isinstance(reported_dates, str):
             reported_dates = (reported_dates,)
         served_session = (
-            parse_reported_session(reported_dates[0])
-            if len(reported_dates) == 1
-            else None
+            parse_reported_session(reported_dates[0]) if len(reported_dates) == 1 else None
         )
         return classify_provider_error(
             str(getattr(exc, "code", "PROVIDER_REQUEST_FAILED")),
@@ -1392,9 +1388,8 @@ class PostCloseUpdater:
         )
         stale_after = self._stale_after_seconds()
         for candidate in self._runs_for_date(run_date):
-            if (
-                candidate.status != "RUNNING"
-                or (existing_run is not None and candidate.id == existing_run.id)
+            if candidate.status != "RUNNING" or (
+                existing_run is not None and candidate.id == existing_run.id
             ):
                 continue
             other_scope_run = self.session.scalar(
@@ -1911,8 +1906,7 @@ class PostCloseUpdater:
             batch_priced_count = 0
             batch_covered_count = 0
             batch_instruments = [
-                (instrument.instrument_code, item_market.code)
-                for instrument, item_market in batch
+                (instrument.instrument_code, item_market.code) for instrument, item_market in batch
             ]
             fetched_batch_results: tuple[FetchedHistoricalItem, ...] | None = None
             try:
@@ -1995,8 +1989,7 @@ class PostCloseUpdater:
                 batch_trading_status_count = sum(
                     1
                     for item in result.instrument_results
-                    if item.covered_count
-                    and item.instrument_status in LEGITIMATE_UNAVAILABLE_CODES
+                    if item.covered_count and item.instrument_status in LEGITIMATE_UNAVAILABLE_CODES
                 )
                 success_count += batch_success_count
                 skipped_count += batch_skipped_count
@@ -2101,9 +2094,7 @@ class PostCloseUpdater:
                 fallback_priced_count = 0
                 fallback_covered_count = 0
                 fallback_trading_status_count = 0
-                fallback_fetches: dict[
-                    tuple[str, str], FetchedHistoricalItem | Exception
-                ] = {
+                fallback_fetches: dict[tuple[str, str], FetchedHistoricalItem | Exception] = {
                     item[0]: item for item in (fetched_batch_results or ())
                 }
                 for instrument, item_market in batch:
@@ -2320,7 +2311,7 @@ class PostCloseUpdater:
                     )
                     else None
                 ),
-        )
+            )
             return self._finalize_waiting_run(
                 run_id=run_id,
                 local_date=local_date,
@@ -2332,9 +2323,7 @@ class PostCloseUpdater:
                 point_count=point_count,
                 failure_codes=tuple(sorted(set(stage_wait_reasons))),
                 stage_code=(
-                    "WAITING_TPEX_WINDOW"
-                    if not both_markets_eligible
-                    else "TPEX_DATA_NOT_READY"
+                    "WAITING_TPEX_WINDOW" if not both_markets_eligible else "TPEX_DATA_NOT_READY"
                 ),
                 snapshot_status="WAITING_FOR_TPEX",
             )
@@ -2491,12 +2480,10 @@ class PostCloseUpdater:
             if checkpoint is not None:
                 rows.append((key, checkpoint))
         checkpoint_metadata = [
-            (key, checkpoint, checkpoint.metadata_payload or {})
-            for key, checkpoint in rows
+            (key, checkpoint, checkpoint.metadata_payload or {}) for key, checkpoint in rows
         ]
         covered = sum(
-            int(metadata.get("coveredCount", 0) or 0)
-            or int(checkpoint.succeeded_count or 0)
+            int(metadata.get("coveredCount", 0) or 0) or int(checkpoint.succeeded_count or 0)
             for _key, checkpoint, metadata in checkpoint_metadata
         )
         priced = sum(
@@ -2508,20 +2495,17 @@ class PostCloseUpdater:
             for _key, _checkpoint, metadata in checkpoint_metadata
         )
         failed = sum(
-            int(checkpoint.failed_count or 0)
-            for _key, checkpoint, _metadata in checkpoint_metadata
+            int(checkpoint.failed_count or 0) for _key, checkpoint, _metadata in checkpoint_metadata
         )
         skipped = sum(
             int(checkpoint.skipped_count or 0)
             for _key, checkpoint, _metadata in checkpoint_metadata
         )
         retry_count = sum(
-            int(checkpoint.retry_count or 0)
-            for _key, checkpoint, _metadata in checkpoint_metadata
+            int(checkpoint.retry_count or 0) for _key, checkpoint, _metadata in checkpoint_metadata
         )
         completed = sum(
-            checkpoint.status == "COMPLETED"
-            for _key, checkpoint, _metadata in checkpoint_metadata
+            checkpoint.status == "COMPLETED" for _key, checkpoint, _metadata in checkpoint_metadata
         )
         status_resolutions = getattr(self, "_status_resolution_by_instrument_id", {})
         market_instrument_ids = {
@@ -2573,7 +2557,9 @@ class PostCloseUpdater:
         last_retry = (
             max(retry_timestamps).isoformat()
             if retry_timestamps and hasattr(max(retry_timestamps), "isoformat")
-            else str(max(retry_timestamps)) if retry_timestamps else None
+            else str(max(retry_timestamps))
+            if retry_timestamps
+            else None
         )
         error_categories = sorted(
             {
@@ -2651,11 +2637,15 @@ class PostCloseUpdater:
             else:
                 next_time = None
             if next_time is not None:
-                next_eligible_retry = datetime.combine(
-                    resolved_trading_date,
-                    clock_time.fromisoformat(next_time),
-                    tzinfo=ZoneInfo(self.config.timezone_name),
-                ).astimezone(UTC).isoformat()
+                next_eligible_retry = (
+                    datetime.combine(
+                        resolved_trading_date,
+                        clock_time.fromisoformat(next_time),
+                        tzinfo=ZoneInfo(self.config.timezone_name),
+                    )
+                    .astimezone(UTC)
+                    .isoformat()
+                )
         checkpoint_identity = [
             {
                 "batchKey": key,
@@ -3125,9 +3115,7 @@ class PostCloseUpdater:
                 expected_instrument_ids=eligible_instrument_ids,
                 status_resolutions=getattr(self, "_status_resolution_by_instrument_id", {}),
             )
-            limited_quote_gaps = int(
-                getattr(reconciliation, "tolerated_missing_count", 0) or 0
-            )
+            limited_quote_gaps = int(getattr(reconciliation, "tolerated_missing_count", 0) or 0)
             failure_code_set = set(failure_codes)
             only_tolerated_quote_gaps = (
                 limited_quote_gaps > 0
@@ -3154,9 +3142,7 @@ class PostCloseUpdater:
             formal_readback = self._formal_publication_readback(
                 local_date,
                 run_id=run_id,
-                execution_scope=getattr(
-                    self, "_active_execution_scope", NORMAL_CURRENT_DAY
-                ),
+                execution_scope=getattr(self, "_active_execution_scope", NORMAL_CURRENT_DAY),
                 require_late_data=False,
             )
             formal_phase_key = "A9_B2_FORMAL_PROCESSING"
@@ -3258,9 +3244,7 @@ class PostCloseUpdater:
                 formal_readback = self._formal_publication_readback(
                     local_date,
                     run_id=run_id,
-                    execution_scope=getattr(
-                        self, "_active_execution_scope", NORMAL_CURRENT_DAY
-                    ),
+                    execution_scope=getattr(self, "_active_execution_scope", NORMAL_CURRENT_DAY),
                     require_late_data=False,
                 )
                 snapshot_result["formalPublicationReadback"] = formal_readback
@@ -3334,9 +3318,7 @@ class PostCloseUpdater:
                             "downstreamReady": bool(
                                 getattr(reconciliation, "downstream_ready", False)
                             ),
-                            "reasonCodes": list(
-                                getattr(reconciliation, "reason_codes", ())
-                            ),
+                            "reasonCodes": list(getattr(reconciliation, "reason_codes", ())),
                         }
                     ),
                 )
@@ -3391,11 +3373,7 @@ class PostCloseUpdater:
                         }
                     )
                 )
-            if (
-                not final_failure_codes
-                and skipped_count
-                and not only_tolerated_quote_gaps
-            ):
+            if not final_failure_codes and skipped_count and not only_tolerated_quote_gaps:
                 final_failure_codes = ("NO_TRADING_DAY_DATA",)
             if not final_failure_codes and not only_tolerated_quote_gaps:
                 final_failure_codes = reconciliation.reason_codes
@@ -3428,11 +3406,7 @@ class PostCloseUpdater:
                 self._checkpoint_event(
                     run_id=run_id,
                     batch_key="COMPLETION",
-                    status=(
-                        "COMPLETED"
-                        if status == "SUCCESS"
-                        else "PARTIAL"
-                    ),
+                    status=("COMPLETED" if status == "SUCCESS" else "PARTIAL"),
                     metadata={
                         "runStatus": status,
                         "formalReadback": formal_readback,
@@ -3609,11 +3583,7 @@ class PostCloseUpdater:
             self.session.rollback()
             if preview["status"] == "BLOCKED":
                 return False
-            if (
-                preview["status"] == "NO_CHANGE"
-                and preview["indexReady"]
-                and preview["flowsReady"]
-            ):
+            if preview["status"] == "NO_CHANGE" and preview["indexReady"] and preview["flowsReady"]:
                 return True
 
             index_fact = None
@@ -3803,9 +3773,7 @@ class PostCloseUpdater:
                 "persistence": persistence,
                 "readback": readback,
                 "reasonCode": (
-                    "LATE_DATA_HARD_DEADLINE_EXCEEDED"
-                    if terminal
-                    else "LATE_DATA_NOT_READY"
+                    "LATE_DATA_HARD_DEADLINE_EXCEEDED" if terminal else "LATE_DATA_NOT_READY"
                 ),
             }
             checkpoint_status = "PARTIAL"
@@ -3865,10 +3833,27 @@ class PostCloseUpdater:
                 .exists(),
             )
         ).all()
+        from topicpilot_api.topic_catalog_cutover_config import (
+            active_scope_for_date,
+            scoped_snapshot_rows,
+        )
+
+        scope = active_scope_for_date(snapshot_date)
+        rows = scoped_snapshot_rows(rows, snapshot_date)
+        expected_ids = (
+            {
+                tid
+                for tid, label in scope.validated_authority()[0].items()
+                if label.parent_id is not None
+            }
+            if scope
+            else None
+        )
         topic_ids = [row.topic_id for row in rows]
         valid = (
             bool(rows)
             and len(topic_ids) == len(set(topic_ids))
+            and (expected_ids is None or {str(tid) for tid in topic_ids} == expected_ids)
             and all(
                 row.membership_snapshot_id
                 and row.membership_snapshot_hash
@@ -4008,8 +3993,7 @@ class PostCloseUpdater:
         home_status = (
             "FORBIDDEN"
             if history_recovery
-            else
-            "PASS"
+            else "PASS"
             if home is not None and home.publication_state == "PUBLISHED"
             else "NOT_FOUND"
             if home is None
@@ -4017,10 +4001,7 @@ class PostCloseUpdater:
         )
         strength = self._formal_strength_readback(snapshot_date)
         lifecycle = self._formal_lifecycle_readback(snapshot_date)
-        base_ready = (
-            topic["status"] == "PASS"
-            and (history_recovery or home_status == "PASS")
-        )
+        base_ready = topic["status"] == "PASS" and (history_recovery or home_status == "PASS")
         return {
             "status": (
                 "PASS"
@@ -4039,9 +4020,7 @@ class PostCloseUpdater:
                 "authority": "topicpilot.home_publications",
                 "publicationScope": resolved_scope,
                 "reasonCode": (
-                    "HISTORY_RECOVERY_HOME_PUBLICATION_FORBIDDEN"
-                    if history_recovery
-                    else None
+                    "HISTORY_RECOVERY_HOME_PUBLICATION_FORBIDDEN" if history_recovery else None
                 ),
             },
             "institutionalFlow": institutional_flow,
@@ -4056,17 +4035,20 @@ class PostCloseUpdater:
             rows = (
                 self.session.execute(
                     text(
-                        """
-                    SELECT r.publication_status, r.evaluation_status, r.quality_flags
-                    FROM topicpilot.topic_score_formal_results r
-                    WHERE r.evaluation_date = :snapshot_date
-                      AND r.publication_mode = 'FORMAL'
-                      AND r.contract_version = 'topic-strength-lifecycle.formal.v1'
-                      AND NOT EXISTS (
-                          SELECT 1 FROM topicpilot.topic_score_formal_results successor
-                          WHERE successor.supersedes_decision_id = r.id
-                      )
-                    """
+
+                            "\n                    SELECT r.topic_id, "
+                            "r.input_snapshot_id, r.publication_status, "
+                            "r.evaluation_status, r.quality_flags\n                    "
+                            "FROM topicpilot.topic_score_formal_results r\n               "
+                            "     WHERE r.evaluation_date = :snapshot_date\n              "
+                            "        AND r.publication_mode = 'FORMAL'\n                  "
+                            "    AND r.contract_version = 'topic-strength-lifecycle.form"
+                            "al.v1'\n                      AND NOT EXISTS (\n              "
+                            "            SELECT 1 FROM topicpilot.topic_score_formal_res"
+                            "ults successor\n                          WHERE "
+                            "successor.supersedes_decision_id = r.id\n                    "
+                            "  )\n                    "
+
                     ),
                     {"snapshot_date": snapshot_date},
                 )
@@ -4109,6 +4091,37 @@ class PostCloseUpdater:
             }
         except Exception:
             return {"status": "NOT_CHECKED", "authority": "FORMAL_STRENGTH"}
+        from topicpilot_api.topic_catalog_cutover_config import (
+            active_scope_for_date,
+            scoped_snapshot_rows,
+        )
+
+        scope = active_scope_for_date(snapshot_date)
+        exact_scope = True
+        if scope is not None:
+            expected = {
+                tid
+                for tid, label in scope.validated_authority()[0].items()
+                if label.parent_id is not None
+            }
+            snapshots = self.session.scalars(
+                select(TopicSnapshot).where(
+                    TopicSnapshot.snapshot_date == snapshot_date,
+                    TopicSnapshot.publication_mode == "FORMAL",
+                    TopicSnapshot.publication_state == "PUBLISHED",
+                    TopicSnapshot.finality_state == "FINAL",
+                    TopicSnapshot.superseded_by_snapshot_id.is_(None),
+                )
+            ).all()
+            snapshot_ids = {str(x.id) for x in scoped_snapshot_rows(snapshots, snapshot_date)}
+            rows = [
+                row
+                for row in rows
+                if str(row.get("topic_id")) in expected
+                and str(row.get("input_snapshot_id")) in snapshot_ids
+            ]
+            expected_scope = len(expected)
+            exact_scope = {str(row["topic_id"]) for row in rows} == expected
         published = sum(row["publication_status"] == "PUBLISHED" for row in rows)
         accounted_unavailable = sum(
             row["publication_status"] == "UNAVAILABLE"
@@ -4124,6 +4137,7 @@ class PostCloseUpdater:
                 "PASS"
                 if rows
                 and expected_scope == len(rows)
+                and exact_scope
                 and published + accounted_unavailable == len(rows)
                 else "PARTIAL"
                 if published
@@ -4141,16 +4155,19 @@ class PostCloseUpdater:
             rows = (
                 self.session.execute(
                     text(
-                        """
-                    SELECT r.publication_status, r.unavailable_reason, r.transition_reason
-                    FROM topicpilot.topic_lifecycle_formal_results r
-                    WHERE r.evaluation_date = :snapshot_date
-                      AND r.evaluation_mode = 'FORMAL'
-                      AND NOT EXISTS (
-                          SELECT 1 FROM topicpilot.topic_lifecycle_formal_results successor
-                          WHERE successor.supersedes_decision_id = r.id
-                      )
-                    """
+
+                            "\n                    SELECT r.topic_id, "
+                            "r.input_snapshot_id, r.publication_status, "
+                            "r.unavailable_reason, r.transition_reason\n                  "
+                            "  FROM topicpilot.topic_lifecycle_formal_results r\n         "
+                            "           WHERE r.evaluation_date = :snapshot_date\n        "
+                            "              AND r.evaluation_mode = 'FORMAL'\n             "
+                            "         AND NOT EXISTS (\n                          SELECT "
+                            "1 FROM topicpilot.topic_lifecycle_formal_results successor\n "
+                            "                         WHERE "
+                            "successor.supersedes_decision_id = r.id\n                    "
+                            "  )\n                    "
+
                     ),
                     {"snapshot_date": snapshot_date},
                 )
@@ -4193,6 +4210,37 @@ class PostCloseUpdater:
             }
         except Exception:
             return {"status": "NOT_CHECKED", "authority": "FORMAL_LIFECYCLE"}
+        from topicpilot_api.topic_catalog_cutover_config import (
+            active_scope_for_date,
+            scoped_snapshot_rows,
+        )
+
+        scope = active_scope_for_date(snapshot_date)
+        exact_scope = True
+        if scope is not None:
+            expected = {
+                tid
+                for tid, label in scope.validated_authority()[0].items()
+                if label.parent_id is not None
+            }
+            snapshots = self.session.scalars(
+                select(TopicSnapshot).where(
+                    TopicSnapshot.snapshot_date == snapshot_date,
+                    TopicSnapshot.publication_mode == "FORMAL",
+                    TopicSnapshot.publication_state == "PUBLISHED",
+                    TopicSnapshot.finality_state == "FINAL",
+                    TopicSnapshot.superseded_by_snapshot_id.is_(None),
+                )
+            ).all()
+            snapshot_ids = {str(x.id) for x in scoped_snapshot_rows(snapshots, snapshot_date)}
+            rows = [
+                row
+                for row in rows
+                if str(row.get("topic_id")) in expected
+                and str(row.get("input_snapshot_id")) in snapshot_ids
+            ]
+            expected_scope = len(expected)
+            exact_scope = {str(row["topic_id"]) for row in rows} == expected
         published = sum(row["publication_status"] == "PUBLISHED" for row in rows)
         accounted_unavailable = sum(
             row["publication_status"] == "UNAVAILABLE"
@@ -4205,6 +4253,7 @@ class PostCloseUpdater:
                 "PASS"
                 if rows
                 and expected_scope == len(rows)
+                and exact_scope
                 and published + accounted_unavailable == len(rows)
                 else "PARTIAL"
                 if published
@@ -4461,11 +4510,7 @@ class PostCloseUpdater:
                 ),
                 "targetDate": reconciliation_payload.get("tradeDate"),
                 "formalHistoryPublication": (
-                    "NOT_RUN"
-                    if is_market_closed
-                    else "PASS"
-                    if formal_chain_ready
-                    else "FAIL"
+                    "NOT_RUN" if is_market_closed else "PASS" if formal_chain_ready else "FAIL"
                 ),
                 "homePublication": "FORBIDDEN",
                 "homeWriteCount": 0,
@@ -4523,9 +4568,7 @@ class PostCloseUpdater:
                 "formalStrengthReadback": (
                     "NOT_RUN"
                     if is_market_closed
-                    else (publication_readback.get("formalStrength") or {}).get(
-                        "status", "FAIL"
-                    )
+                    else (publication_readback.get("formalStrength") or {}).get("status", "FAIL")
                 ),
                 "formalLifecyclePublication": (
                     "NOT_RUN"
@@ -4539,9 +4582,7 @@ class PostCloseUpdater:
                 "formalLifecycleReadback": (
                     "NOT_RUN"
                     if is_market_closed
-                    else (publication_readback.get("formalLifecycle") or {}).get(
-                        "status", "FAIL"
-                    )
+                    else (publication_readback.get("formalLifecycle") or {}).get("status", "FAIL")
                 ),
             }
         run.metadata_payload = _json_safe(metadata)

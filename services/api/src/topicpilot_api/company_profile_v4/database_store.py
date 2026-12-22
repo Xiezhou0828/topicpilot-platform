@@ -59,6 +59,8 @@ class DatabaseCompanyProfileV4ReadStore:
                     "SELECT p.public_payload "
                     "FROM topicpilot.company_research_publications AS p "
                     "WHERE p.instrument_id = :instrument_id "
+                    "AND coalesce((to_jsonb(p)->>'effective_date')::date, DATE '0001-01-01') "
+                    "<= (CURRENT_TIMESTAMP AT TIME ZONE 'Asia/Taipei')::date "
                     "ORDER BY p.publication_version DESC, p.published_at DESC "
                     "LIMIT 1"
                 ),
