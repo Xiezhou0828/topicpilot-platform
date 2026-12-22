@@ -18,6 +18,7 @@ from topicpilot_api.topic_catalog import (
     read_topic_minimum,
     read_topic_minimum_page,
 )
+from topicpilot_api.topic_catalog_cutover_config import configured_scope
 from topicpilot_api.topic_catalog_schemas import (
     TopicCurrentSnapshotRead,
     TopicMinimumRead,
@@ -55,7 +56,11 @@ def topic_catalog(
     ),
 ) -> dict:
     try:
-        return read_topic_minimum_page(session, as_of=as_of, limit=limit, offset=offset, view=view)
+        scope = configured_scope()
+        kwargs = {"display_scope": scope} if scope is not None else {}
+        return read_topic_minimum_page(
+            session, as_of=as_of, limit=limit, offset=offset, view=view, **kwargs
+        )
     except TopicCatalogUnavailable as exc:
         raise _unavailable(exc) from exc
 
@@ -65,7 +70,9 @@ def topic_catalog(
 )
 def topic_catalog_detail(slug: str, session: DbSession, as_of: AsOfDate = None) -> dict:
     try:
-        return read_topic_minimum(session, slug, as_of=as_of)
+        scope = configured_scope()
+        kwargs = {"display_scope": scope} if scope is not None else {}
+        return read_topic_minimum(session, slug, as_of=as_of, **kwargs)
     except TopicCatalogUnavailable as exc:
         raise _unavailable(exc) from exc
 
@@ -115,6 +122,28 @@ def topic_snapshot_history(
             str(exc),
             "https://topicpilot.example/problems/validation",
         ) from exc
+
+
+@router.get("/{slug}/research", summary="Read the approved effective topic research projection")
+def topic_research(slug: str, session: DbSession, as_of: AsOfDate = None) -> dict:
+    from datetime import datetime
+    from zoneinfo import ZoneInfo
+
+    from .v20_public_projection_release import read_topic_research
+
+    day = as_of or datetime.now(ZoneInfo("Asia/Taipei")).date()
+    try:
+        scope = configured_scope()
+        if scope is None or not scope.select(day):
+            return {"status": "LEGACY_SCOPE", "research": None}
+        labels, _ = scope.validated_authority()
+        matches = [tid for tid, label in labels.items() if label.slug == slug]
+        if len(matches) != 1:
+            return {"status": "NOT_CONNECTED", "research": None}
+        research = read_topic_research(session, topic_id=matches[0], slug=slug, as_of=day)
+        return {"status": "AVAILABLE" if research else "NOT_CONNECTED", "research": research}
+    except TopicCatalogUnavailable as exc:
+        raise _unavailable(exc) from exc
 
 
 __all__ = ["MAX_HISTORY_DAYS", "router"]

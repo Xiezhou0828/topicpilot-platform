@@ -55,6 +55,8 @@ STOCK_ROWS_SQL = text(
         JOIN topicpilot.markets m ON m.id = i.market_id
         LEFT JOIN topicpilot.live_tracking_universe ltu ON ltu.instrument_id = i.id
         WHERE i.is_active = true
+          AND (i.valid_from IS NULL OR i.valid_from <= CAST(:as_of_date AS date))
+          AND (i.valid_to IS NULL OR i.valid_to >= CAST(:as_of_date AS date))
           AND i.instrument_type = 'EQUITY'
           AND m.is_active = true
           AND m.code IN ('TPE', 'TWO')
@@ -363,7 +365,7 @@ STOCK_ROWS_SQL = text(
 TOPIC_RELATIONS_SQL = text(
     """
     SELECT r.instrument_id, t.id AS topic_id, t.slug AS topic_slug, t.name AS topic_name,
-           r.relation_type, r.relationship_metadata,
+           r.relation_type, r.relationship_metadata, r.structural_role, r.approval_state,
            CASE
              WHEN COALESCE(
                       r.relationship_metadata ->> 'topicRole', r.relationship_metadata ->> 'role'
@@ -514,9 +516,34 @@ def _freshness(update_mode: str, has_price: bool) -> str:
 
 
 def _read_relations(session: Session, as_of_date: date) -> dict[str, list[dict[str, Any]]]:
+    from topicpilot_api.topic_catalog_cutover_config import active_scope_for_date
+    from topicpilot_api.topic_catalog_scope import TopicCatalogUnavailable
+
+    scope = active_scope_for_date(as_of_date)
+    labels, membership = scope.validated_authority() if scope else ({}, {})
     rows = session.execute(TOPIC_RELATIONS_SQL, {"as_of_date": as_of_date}).mappings()
     result: dict[str, list[dict[str, Any]]] = {}
-    for row in rows:
+    seen = set()
+    for original in rows:
+        row = dict(original)
+        if scope is not None:
+            key = (str(row["topic_id"]), str(row["instrument_id"]))
+            if key not in membership:
+                continue
+            if (
+                key in seen
+                or row["approval_state"] != "APPROVED"
+                or row["relation_type"] != membership[key]
+            ):
+                raise TopicCatalogUnavailable("Scoped stock relation authority mismatch")
+            seen.add(key)
+            label = labels[key[0]]
+            role = {"REPRESENTATIVE": "代表股", "CORE": "核心股", "RELATED": "關聯股"}.get(
+                row["structural_role"]
+            )
+            if role is None:
+                raise TopicCatalogUnavailable("Scoped stock role authority missing")
+            row.update(topic_slug=label.slug, topic_name=label.name, topic_role=role)
         result.setdefault(str(row["instrument_id"]), []).append(
             {
                 "topicId": str(row["topic_id"]),
@@ -527,6 +554,8 @@ def _read_relations(session: Session, as_of_date: date) -> dict[str, list[dict[s
                 "relationWeight": _float(row["relation_weight"]),
             }
         )
+    if scope is not None and seen != set(membership):
+        raise TopicCatalogUnavailable("Scoped stock relation authority incomplete")
     return result
 
 
@@ -715,6 +744,7 @@ def read_stocks(
     rows = session.execute(
         STOCK_ROWS_SQL,
         {
+            "as_of_date": as_of_date,
             "market_code": normalized_market,
             "update_mode": normalized_mode,
             "search": normalized_search,
@@ -773,7 +803,7 @@ def read_stocks(
 
 
 def read_stock(session: Session, symbol: str) -> dict[str, Any]:
-    result = read_stocks(session, sort="symbolAsc", limit=1000)
+    result = read_stocks(session, search=symbol, sort="symbolAsc", limit=1000)
     item = next((row for row in result["items"] if row["symbol"].upper() == symbol.upper()), None)
     if item is None:
         raise NotFoundProblem(f"Stock {symbol!r} was not found in the formal TPE/TWO universe")
@@ -946,6 +976,25 @@ def _strength_read(
     )
     components = topic_row.get("formal_strength_components")
     if not isinstance(components, dict):
+        if topic_row.get("_versioned_scope"):
+            owner = dict(result.get("ownerSeededV0") or {})
+            owner.update(
+                status="UNAVAILABLE",
+                diagnosticOnly=False,
+                asOfDate=None,
+                formalDailyGrade=None,
+                absolute={"score": None, "grade": None},
+                relative={"score": None, "grade": None},
+                lifecycle={
+                    "before": None,
+                    "candidate": None,
+                    "after": None,
+                    "transitionConfirmed": None,
+                    "transitionReason": None,
+                },
+                qualityFlags={"FAIL_CLOSED_REASON": "SCOPED_FORMAL_STRENGTH_NOT_PUBLISHED"},
+            )
+            return {**result, "ownerSeededV0": owner}
         return result
     owner = dict(result.get("ownerSeededV0") or {})
     absolute = dict(components.get("absolute") or {})
@@ -1013,7 +1062,14 @@ def _read_lifecycle(session: Session, topic_id: Any) -> dict[str, Any]:
     # B2 table exists, an explicit UNAVAILABLE formal decision must win over
     # any older SHADOW evidence; shadow rows are never promoted by this read.
     try:
-        formal = read_formal_lifecycle(session, topic_id)
+        from topicpilot_api.topic_catalog_cutover_config import active_scope_for_date
+
+        as_of = _date_now()
+        formal = (
+            read_formal_lifecycles(session, [topic_id], as_of=as_of).get(topic_id)
+            if active_scope_for_date(as_of)
+            else read_formal_lifecycle(session, topic_id)
+        )
     except SQLAlchemyError:
         # During additive migration rollout, lifecycle remains unavailable.
         # An absent formal table is not permission to expose SHADOW rows.
@@ -1028,7 +1084,11 @@ def _read_lifecycles(
     session: Session, topic_ids: list[Any], *, include_history: bool
 ) -> dict[Any, dict[str, Any] | None]:
     try:
-        return read_formal_lifecycles(session, topic_ids, include_history=include_history)
+        from topicpilot_api.topic_catalog_cutover_config import active_scope_for_date
+
+        as_of = _date_now()
+        kwargs = {"as_of": as_of} if active_scope_for_date(as_of) else {}
+        return read_formal_lifecycles(session, topic_ids, include_history=include_history, **kwargs)
     except SQLAlchemyError:
         # During additive migration rollout, Lifecycle remains unavailable.
         # An absent formal table is not permission to expose SHADOW rows.
@@ -1097,8 +1157,32 @@ FORMAL_TOPIC_CONSTITUENTS_SQL = text(
 )
 
 
-def _formal_topic_constituents(session: Session, slug: str) -> list[dict[str, Any]]:
-    rows = session.execute(FORMAL_TOPIC_CONSTITUENTS_SQL, {"slug": slug}).mappings()
+def _formal_topic_constituents(
+    session: Session, slug: str, *, topic_id=None, as_of=None
+) -> list[dict[str, Any]]:
+    from topicpilot_api.topic_catalog_cutover_config import active_scope_for_date
+
+    scope = active_scope_for_date(as_of) if as_of is not None else None
+    if scope is not None:
+        sql = FORMAL_TOPIC_CONSTITUENTS_SQL.text.replace(
+            "WHERE topic.slug = :slug",
+            (
+                "WHERE topic.id = :tid AND snapshot.snapshot_date >= "
+                ":scope_start AND snapshot.snapshot_date <= :as_of AND "
+                "snapshot.metadata->>'catalogScopeFingerprint' = :scope_hash"
+            ),
+        )
+        rows = session.execute(
+            text(sql),
+            {
+                "tid": topic_id,
+                "scope_start": scope.effective_from,
+                "as_of": as_of,
+                "scope_hash": scope.fingerprint(),
+            },
+        ).mappings()
+    else:
+        rows = session.execute(FORMAL_TOPIC_CONSTITUENTS_SQL, {"slug": slug}).mappings()
     return [
         {
             "instrumentId": str(row["instrument_id"]),
@@ -1123,6 +1207,82 @@ def _formal_topic_constituents(session: Session, slug: str) -> list[dict[str, An
     ]
 
 
+def _topic_rows_for_scope(session, as_of_date, slug=None):
+    from topicpilot_api.topic_catalog_cutover_config import active_scope_for_date
+
+    scope = active_scope_for_date(as_of_date)
+    if scope is None:
+        return list(
+            session.execute(TOPIC_ROWS_SQL, {"as_of_date": as_of_date, "slug": slug}).mappings()
+        )
+    labels, _ = scope.validated_authority()
+    # The canonical Topic row retains the previous slug for history; select the exact ID first.
+    desired = {
+        tid: label
+        for tid, label in labels.items()
+        if label.parent_id is not None and (slug is None or label.slug == slug)
+    }
+    if not desired:
+        return []
+    sql = TOPIC_ROWS_SQL.text.replace(
+        "WHERE publication_mode = 'FORMAL'",
+        (
+            "WHERE publication_mode = 'FORMAL' AND snapshot_date >= "
+            ":scope_start AND snapshot_date <= :as_of_date AND "
+            "metadata->>'catalogScopeFingerprint' = :scope_hash"
+        ),
+        1,
+    )
+    sql = sql.replace(
+        "topic_id, evaluation_date, score, grade, components,",
+        "topic_id, evaluation_date, input_snapshot_id, score, grade, components,",
+        1,
+    )
+    sql = sql.replace(
+        "AND formal_strength.evaluation_date = latest.snapshot_date",
+        (
+            "AND formal_strength.evaluation_date = latest.snapshot_date AND "
+            "formal_strength.input_snapshot_id = latest.id"
+        ),
+        1,
+    )
+    sql = sql.replace(
+        "COALESCE(formal_strength.grade, latest.market_grade)",
+        "CASE WHEN formal_strength.publication_status = 'PUBLISHED' THEN formal_strength.grade END",
+        1,
+    ).replace(
+        "COALESCE(formal_strength.score, latest.topic_score)",
+        "CASE WHEN formal_strength.publication_status = 'PUBLISHED' THEN formal_strength.score END",
+        1,
+    )
+    sql = sql.replace(
+        "AND (CAST(:slug AS text) IS NULL OR t.slug = CAST(:slug AS text))",
+        "AND t.id = ANY(CAST(:scope_ids AS uuid[]))",
+        1,
+    )
+    rows = session.execute(
+        text(sql),
+        {
+            "as_of_date": as_of_date,
+            "scope_start": scope.effective_from,
+            "scope_hash": scope.fingerprint(),
+            "scope_ids": list(desired),
+        },
+    ).mappings()
+    result = []
+    for row in rows:
+        item = dict(row)
+        label = desired[str(row["topic_id"])]
+        item.update(
+            slug=label.slug,
+            name=label.name,
+            parent_name=labels[label.parent_id].name,
+            _versioned_scope=True,
+        )
+        result.append(item)
+    return sorted(result, key=lambda r: r["slug"])
+
+
 def read_topics(
     session: Session,
     *,
@@ -1133,8 +1293,7 @@ def read_topics(
     view: str = "full",
 ) -> dict[str, Any]:
     as_of_date = _date_now()
-    rows = session.execute(TOPIC_ROWS_SQL, {"as_of_date": as_of_date, "slug": slug}).mappings()
-    all_rows = list(rows)
+    all_rows = _topic_rows_for_scope(session, as_of_date, slug)
     total = len(all_rows)
     page_rows = all_rows[offset : offset + limit]
     topic_ids = [row["topic_id"] for row in page_rows]
@@ -1187,12 +1346,18 @@ def read_topic(
     observation_dir: str | None = None,
 ) -> dict[str, Any]:
     as_of_date = _date_now()
-    row = (
-        session.execute(TOPIC_ROWS_SQL, {"as_of_date": as_of_date, "slug": slug}).mappings().first()
-    )
+    rows = _topic_rows_for_scope(session, as_of_date, slug)
+    row = rows[0] if rows else None
     if row is None:
         raise NotFoundProblem(f"Topic {slug!r} was not found in the formal topic read model")
-    constituents = _formal_topic_constituents(session, slug)
+    from topicpilot_api.topic_catalog_cutover_config import active_scope_for_date
+
+    scope = active_scope_for_date(as_of_date)
+    constituents = (
+        _formal_topic_constituents(session, slug, topic_id=row["topic_id"], as_of=as_of_date)
+        if scope
+        else _formal_topic_constituents(session, slug)
+    )
     return _topic_read_item(
         row,
         constituents,

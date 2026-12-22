@@ -257,10 +257,8 @@ type SyntheticRelation = {
 };
 
 const ROLE_LABELS: Record<string, "代表股" | "核心股" | "關聯股"> = {
-  PRIMARY: "代表股",
   REPRESENTATIVE: "代表股",
   LEADER: "代表股",
-  SECONDARY: "核心股",
   CORE: "核心股",
   RELATED: "關聯股",
 };
@@ -720,7 +718,7 @@ function constituentsFromCatalog(catalog: TopicCatalogNode): TopicConstituent[] 
     code: item.code,
     name: item.name ?? item.code,
     relationType: item.relationType,
-    role: roleFor(item.relationType),
+    role: null,
     weight: null,
     price: null,
     changePct: null,
@@ -865,6 +863,23 @@ export async function fetchTopic(slug: string): Promise<TopicResource<TopicDetai
   };
 }
 
+export type TopicResearchRead = {
+  status: "AVAILABLE" | "LEGACY_SCOPE" | "NOT_CONNECTED";
+  research: { topicId: string; slug: string; name: string; publicationStatus: "PUBLISHED"; sections: { definition: string[]; industryChain: string[] } } | null;
+};
+
+export async function fetchTopicResearch(slug: string): Promise<TopicResearchRead | null> {
+  if (!apiBaseUrl()) return null;
+  const result = await request<TopicResearchRead>(`/api/v2/topic-catalog/${encodeURIComponent(slug)}/research`);
+  if (result.source !== "api" || !result.data) return null;
+  const value = result.data;
+  if (value.status === "LEGACY_SCOPE" || value.status === "NOT_CONNECTED") return { status: value.status, research: null };
+  const research = value.research;
+  if (value.status !== "AVAILABLE" || !research || research.slug !== slug || research.publicationStatus !== "PUBLISHED"
+      || !Array.isArray(research.sections?.definition) || !research.sections.definition.every((x) => typeof x === "string")
+      || !Array.isArray(research.sections?.industryChain) || !research.sections.industryChain.every((x) => typeof x === "string")) return null;
+  return value;
+}
 export async function fetchTopicHistory(slug: string, rangeDays: 20 | 60 | 120 = 20): Promise<TopicResource<TopicHistoryPoint[]>> {
   const base = apiBaseUrl();
   if (!base) {

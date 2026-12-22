@@ -11,16 +11,13 @@ from topicpilot_api.structural_role_authority import (
 
 ROOT = Path(__file__).resolve().parents[3]
 ARTIFACT = (
-    ROOT
-    / "config/topic_structural_role_authority/structural-role-authority-20260911.v2.json"
+    ROOT / "config/topic_structural_role_authority/structural-role-authority-20260911.v2.json"
 )
 CORRECTED_ARTIFACT = (
-    ROOT
-    / "config/topic_structural_role_authority/structural-role-authority-20260911.v3.json"
+    ROOT / "config/topic_structural_role_authority/structural-role-authority-20260911.v3.json"
 )
 REFERENCE_CORRECTED_ARTIFACT = (
-    ROOT
-    / "config/topic_structural_role_authority/structural-role-authority-20260912.v4.json"
+    ROOT / "config/topic_structural_role_authority/structural-role-authority-20260912.v4.json"
 )
 
 
@@ -36,9 +33,7 @@ def test_owner_approved_artifact_is_exact_and_complete():
     )
     assert len(artifact.rows) == 1218
     assert len({row["topicId"] for row in artifact.rows}) == 107
-    assert {row["structuralRole"] for row in artifact.rows} <= {
-        "REPRESENTATIVE", "CORE", "RELATED"
-    }
+    assert {row["structuralRole"] for row in artifact.rows} <= {"REPRESENTATIVE", "CORE", "RELATED"}
 
 
 def test_owner_secondary_preservation_correction_is_versioned_and_exact():
@@ -75,16 +70,19 @@ def test_reference_exclusions_are_versioned_and_keep_existing_relations_immutabl
     assert len(artifact.rows) == 1160
     assert payload["expectedExistingProductionCount"] == 440
     assert payload["expectedMissingProductionCount"] == 720
-    assert payload["instrumentReferenceAuthority"][
-        "dateEffectiveExcludedInstrumentIdentities"
-    ] == 1
+    assert payload["instrumentReferenceAuthority"]["dateEffectiveExcludedInstrumentIdentities"] == 1
     excluded = payload["exclusionLineage"]["excludedRows"]
     assert len(excluded) == 58
-    assert len([
-        row for row in excluded
-        if row["exclusionReason"]
-        == "DATE_EFFECTIVE_RELATION_OUTSIDE_INSTRUMENT_VALIDITY"
-    ]) == 2
+    assert (
+        len(
+            [
+                row
+                for row in excluded
+                if row["exclusionReason"] == "DATE_EFFECTIVE_RELATION_OUTSIDE_INSTRUMENT_VALIDITY"
+            ]
+        )
+        == 2
+    )
     assert payload["instrumentReferenceAuthority"]["canonicalApproved"] == 49
     assert payload["instrumentReferenceAuthority"]["formallyExcludedInstrumentIdentities"] == 30
     assert all(
@@ -107,6 +105,7 @@ def test_duplicate_relation_identity_fails_closed():
     canonical = dict(payload)
     canonical.pop("artifactSha256")
     from topicpilot_api.structural_role_authority import _hash
+
     payload["artifactSha256"] = _hash(canonical)
     with pytest.raises(StructuralRoleAuthorityError, match="duplicate"):
         parse_artifact(payload)
@@ -117,3 +116,39 @@ def test_relation_reconciliation_contract_allows_initial_and_idempotent_states()
     assert (440, 778) in approved_states
     assert (1218, 0) in approved_states
     assert (1217, 1) not in approved_states
+
+
+def test_resolved_leaf_scope_uses_versioned_exact_identities():
+    from uuid import UUID, uuid5
+
+    from topicpilot_api.structural_role_authority import (
+        RELATION_NAMESPACE,
+        _hash,
+        validate_resolved_leaf_scope,
+    )
+
+    payload = _payload()
+    payload["rows"] = payload["rows"][:1]
+    base = payload["rows"][0]
+    for i in range(214):
+        row = dict(base)
+        row["topicId"] = str(uuid5(RELATION_NAMESPACE, f"test-v20-leaf:{i}"))
+        name = (
+            f"{payload['sourceMasterSha256']}:{row['marketCode']}:{row['instrumentCode']}:"
+            f"{row['topicId']}:{row['relationType']}:{payload['effectiveDate']}"
+        )
+        row["relationId"] = str(uuid5(RELATION_NAMESPACE, name))
+        payload["rows"].append(row)
+    payload["expectedLeafCount"] = 215
+    payload["expectedRelationCount"] = 215
+    payload.pop("artifactSha256")
+    payload["artifactSha256"] = _hash(payload)
+    artifact = parse_artifact(payload)
+    ids = {UUID(row["topicId"]) for row in artifact.rows}
+    validate_resolved_leaf_scope(artifact, ids)
+    with pytest.raises(StructuralRoleAuthorityError, match="exact approved Leaf scope"):
+        validate_resolved_leaf_scope(artifact, set(list(ids)[1:]) | {UUID(int=0)})
+    with pytest.raises(StructuralRoleAuthorityError, match="exact approved Leaf scope"):
+        validate_resolved_leaf_scope(artifact, list(ids)[1:])
+    old = parse_artifact(_payload())
+    validate_resolved_leaf_scope(old, {row["topicId"] for row in old.rows})

@@ -4,7 +4,7 @@ import Link from "next/link";
 import { ChevronRight, Star } from "lucide-react";
 import { useEffect, useState } from "react";
 import { useTopicFavoritesState } from "../FavoriteButton";
-import { fetchTopic, fetchTopicHistory, type TopicDetail, type TopicHistoryPoint, type TopicLifecycle, type TopicResource, type TopicSource } from "../../lib/topic-api";
+import { fetchTopic, fetchTopicHistory, fetchTopicResearch, type TopicResearchRead, type TopicDetail, type TopicHistoryPoint, type TopicLifecycle, type TopicResource, type TopicSource } from "../../lib/topic-api";
 import { getTopicKnowledge } from "../../lib/topic-knowledge";
 import { DETAIL_LIFECYCLE_STAGES, formalAbsoluteGrade, formalAbsoluteScore, formalRelativeGrade, formalRelativeScore, GRADE_LABELS, lifecycleStageForDetail } from "../../lib/topic-presentation";
 import { AppShell, Card, DataState, EmptyState, PageContainer, RoleChip, Table } from "./V2Foundation";
@@ -77,7 +77,16 @@ function TodayJudgementSection({ topic }: { topic: TopicDetail }) {
 }
 
 function TopicKnowledgeSection({ topic }: { topic: TopicDetail }) {
-  const knowledge = getTopicKnowledge(topic);
+  const [publication, setPublication] = useState<{ slug: string; result: TopicResearchRead | null } | null>(null);
+  useEffect(() => {
+    let active = true;
+    fetchTopicResearch(topic.slug).then((result) => { if (active) setPublication({ slug: topic.slug, result }); });
+    return () => { active = false; };
+  }, [topic.slug]);
+  const current = publication?.slug === topic.slug ? publication.result : null;
+  const verified = current?.status === "AVAILABLE" && current.research?.topicId === topic.catalog?.topicId ? current.research : null;
+  const knowledge = current?.status === "LEGACY_SCOPE" ? getTopicKnowledge(topic) : null;
+  if (verified) return <section className="tp-topic-v1-section tp-topic-v1-knowledge"><details><summary><span>題材介紹</span><span>＋ 查看</span></summary><div className="tp-topic-v1-knowledge-grid"><div className="tp-topic-v1-knowledge-summary"><h3>題材定義</h3>{verified.sections.definition.length ? verified.sections.definition.map((item, i) => <p key={i}>{item}</p>) : <p>尚未提供</p>}</div><div><h3>產業鏈位置</h3>{verified.sections.industryChain.length ? verified.sections.industryChain.map((item, i) => <p key={i}>{item}</p>) : <p>尚未提供</p>}</div></div></details></section>;
   return <section className="tp-topic-v1-section tp-topic-v1-knowledge" aria-labelledby="topic-v1-knowledge-title"><details><summary><span id="topic-v1-knowledge-title">題材介紹</span><span>＋ 查看</span></summary>{knowledge ? <div className="tp-topic-v1-knowledge-grid"><div className="tp-topic-v1-knowledge-summary"><h3>{knowledge.displayName}</h3><p>{knowledge.summary}</p><span className="tp-topic-v1-version">{knowledge.contentVersion}</span></div><div><h3>產業路徑</h3><p>{knowledge.industryPath.join(" ／ ")}</p></div><div><h3>應用場景</h3><ul>{(knowledge.applications ?? []).map((item) => <li key={item}>{item}</li>)}</ul></div><div><h3>觀察重點</h3><ul>{(knowledge.industryWatchPoints ?? []).map((item) => <li key={item}>{item}</li>)}</ul></div><div className="tp-topic-v1-knowledge-scope"><h3>範圍邊界</h3><p>{knowledge.scope?.focus ?? "尚未提供"}</p><p>{knowledge.scope?.distinction ?? "尚未提供"}</p></div></div> : <p className="tp-topic-v1-knowledge-empty">題材介紹尚未提供</p>}</details></section>;
 }
 
@@ -149,8 +158,14 @@ function changeTone(value: number | null): string {
   return value === null ? "unknown" : value > 0 ? "up" : value < 0 ? "down" : "flat";
 }
 
+function membershipCopy(value: string): string {
+  if (value === "PRIMARY") return "主要題材";
+  if (value === "SECONDARY") return "副題材";
+  return "尚未提供";
+}
+
 function ConstituentsSection({ topic }: { topic: TopicDetail }) {
-  return <section className="tp-topic-v1-section tp-topic-v1-constituents" aria-labelledby="topic-v1-members-title"><TopicSectionHeading title={`題材成分 ${topic.constituents.length} 檔`} description="角色沿用題材資料；不從今日漲跌幅推定角色。" /><h3 id="topic-v1-members-title" className="tp-topic-v1-members-caption">成分清單</h3>{topic.constituents.length ? <Table><thead><tr><th>股號</th><th>股名</th><th>角色</th><th>今日漲跌幅</th></tr></thead><tbody>{topic.constituents.map((member) => <tr key={member.code}><td><Link href={`/stocks/${member.code}`}>{member.code}</Link></td><td><Link href={`/stocks/${member.code}`}>{member.name}</Link></td><td><RoleChip>{member.role ?? "尚未提供"}</RoleChip></td><td><span className={`tp-topic-v1-change--${changeTone(member.changePct)}`}>{changeCopy(member.changePct)}</span></td></tr>)}</tbody></Table> : <EmptyState title="題材成分尚未提供" description="目前沒有可呈現的成分資料。" />}</section>;
+  return <section className="tp-topic-v1-section tp-topic-v1-constituents" aria-labelledby="topic-v1-members-title"><TopicSectionHeading title={`題材成分 ${topic.constituents.length} 檔`} description="角色沿用題材資料；主要與副題材不等於結構角色。" /><h3 id="topic-v1-members-title" className="tp-topic-v1-members-caption">成分清單</h3>{topic.constituents.length ? <Table><thead><tr><th>股號</th><th>股名</th><th>題材關聯</th><th>結構角色</th><th>今日漲跌幅</th></tr></thead><tbody>{topic.constituents.map((member) => <tr key={member.code}><td><Link href={`/stocks/${member.code}`}>{member.code}</Link></td><td><Link href={`/stocks/${member.code}`}>{member.name}</Link></td><td>{membershipCopy(member.relationType)}</td><td><RoleChip>{member.role ?? "尚未提供"}</RoleChip></td><td><span className={`tp-topic-v1-change--${changeTone(member.changePct)}`}>{changeCopy(member.changePct)}</span></td></tr>)}</tbody></Table> : <EmptyState title="題材成分尚未提供" description="目前沒有可呈現的成分資料。" />}</section>;
 }
 
 export default function TopicDetailPage({ slug }: { slug: string }) {
@@ -167,7 +182,7 @@ export default function TopicDetailPage({ slug }: { slug: string }) {
         {topic && <>
           <Hero topic={topic} favorite={isFavorite(slug)} onToggle={() => toggleTopicFavorite(slug, { displayLabel: topic.name })} />
           {topic.kind === "PARENT"
-            ? <div className="tp-topic-v1-detail-content"><TodayJudgementSection topic={topic} /></div>
+            ? <div className="tp-topic-v1-detail-content"><TodayJudgementSection topic={topic} /><TopicKnowledgeSection topic={topic} /></div>
             : <div className="tp-topic-v1-detail-content"><TodayJudgementSection topic={topic} /><TopicKnowledgeSection topic={topic} /><TopicStrengthSection topic={topic} />{topic.lifecycle && <LifecycleSection lifecycle={topic.lifecycle} />}<HistoricalSection slug={slug} source={source} /><ConstituentsSection topic={topic} /></div>}
         </>}
       </div>

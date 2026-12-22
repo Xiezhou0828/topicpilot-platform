@@ -9,7 +9,7 @@ const javascript = ts.transpileModule(src, { compilerOptions: { module: ts.Modul
 const legacy = code => ({ stock: { code }, source: "legacy" });
 const sandbox = { exports: {}, require: mod => mod === "./stock-api" ? { getFormalApiBaseUrl: () => "https://example.test" } : { getPreviewStockResearch: legacy } };
 vm.runInNewContext(javascript, sandbox);
-const { researchViewFor, fetchCompanyResearchV4 } = sandbox.exports;
+const { researchViewFor, privateResearchPreviewViewFor, fetchCompanyResearchV4 } = sandbox.exports;
 const published = (stockCode, extra = {}) => ({ stockCode, publicationStatus: "PUBLISHED", contractVersion: "company-research-frontend.v4", displayName: "正式公司", researchAsOf: "2026-12-04", ...extra });
 
 test("V4 supersedes a legacy stock but preserves legacy when not connected", () => {
@@ -88,4 +88,26 @@ test("incomplete or mismatched revenue shares are not normalized into a full cha
   } } }));
   assert.equal(view.groups[1].revenue.datasets[0].chartEligible, false);
   assert.equal(view.groups[1].revenue.datasets[0].total, null);
+});
+
+test("private V4 uses all six official groups without granting a public publication", () => {
+  const draft = {
+    ...published("2330", {
+      sections: { companyAndBusiness: { summary: "Private overview" } },
+    }),
+    publicationStatus: "UNPUBLISHED",
+    previewOnly: true,
+  };
+  const preview = privateResearchPreviewViewFor("2330", draft);
+  const formal = researchViewFor("2330", published("2330", { sections: draft.sections }));
+  assert.equal(preview.publicationStatus, "UNPUBLISHED");
+  assert.equal(preview.researchId, "private-preview-v4-2330");
+  assert.deepEqual(preview.groups, formal.groups);
+  assert.equal(preview.groups[0].positioning, "Private overview");
+  assert.equal(preview.groups[4].metrics.length, 0);
+  assert.equal(researchViewFor("2330", draft), null);
+  assert.equal(researchViewFor("1303", { ...draft, stockCode: "1303" }).source, "legacy");
+  assert.equal(privateResearchPreviewViewFor("2330", { ...draft, previewOnly: false }), null);
+  assert.equal(privateResearchPreviewViewFor("2330", { ...draft, publicationStatus: "BLOCKED" }), null);
+  assert.equal(privateResearchPreviewViewFor("1303", draft), null);
 });

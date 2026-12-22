@@ -54,9 +54,7 @@ SECTION_KEYS = (
 )
 
 MARKET_DISTRIBUTION_SOURCE = "topicpilot.vw_daily_market_observations"
-_NO_TRADE_STATUS_CODES = frozenset(
-    LEGITIMATE_UNAVAILABLE_CODES
-)
+_NO_TRADE_STATUS_CODES = frozenset(LEGITIMATE_UNAVAILABLE_CODES)
 MARKET_DISTRIBUTION_BUCKETS = (
     ("PCT_GE_10", "漲幅 ≥10%（未確認漲停）"),
     ("PCT_7_TO_10", "漲幅 7% 至未滿 10%"),
@@ -141,7 +139,9 @@ def _json_safe(value: Any) -> Any:
 
 
 def _hash(value: Any) -> str:
-    encoded = json.dumps(_json_safe(value), ensure_ascii=False, sort_keys=True, separators=(",", ":"))
+    encoded = json.dumps(
+        _json_safe(value), ensure_ascii=False, sort_keys=True, separators=(",", ":")
+    )
     return hashlib.sha256(encoded.encode("utf-8")).hexdigest()
 
 
@@ -228,9 +228,7 @@ def _main_topics_section_result(
 ) -> SectionResult:
     """Keep missing formal authority distinct from an evaluated empty mainline."""
 
-    formal_authority_exists = any(
-        row.get("authority_quality_valid") is True for row in topic_rows
-    )
+    formal_authority_exists = any(row.get("authority_quality_valid") is True for row in topic_rows)
     no_eligible_main_topics = formal_authority_exists and not main_topics
     reason_code = (
         None
@@ -326,7 +324,8 @@ def build_daily_focus(
             "mode": "RULE_BASED_V1",
             "temporary": False,
             "headline": headline,
-            "bullets": [item["summary"] for item in active_signals[:4]] or ["目前沒有符合正式規則的市場訊號。"],
+            "bullets": [item["summary"] for item in active_signals[:4]]
+            or ["目前沒有符合正式規則的市場訊號。"],
             "signals": signals,
             "signalCatalog": signal_catalog,
             "dataDate": data_date,
@@ -451,8 +450,10 @@ def build_market_distribution(
         except (InvalidOperation, TypeError, ValueError):
             continue
         if (
-            not close.is_finite() or not previous_close.is_finite()
-            or close <= 0 or previous_close <= 0
+            not close.is_finite()
+            or not previous_close.is_finite()
+            or close <= 0
+            or previous_close <= 0
         ):
             continue
         change_pct = (close - previous_close) / previous_close * Decimal("100")
@@ -549,9 +550,9 @@ def _breadth(
             },
         )
         item["eligible"] += 1
-        current_has_evidence = row.get("observed_at") is not None or row.get(
-            "status_observation_id"
-        ) is not None
+        current_has_evidence = (
+            row.get("observed_at") is not None or row.get("status_observation_id") is not None
+        )
         if current_has_evidence:
             item["observed"] += 1
         if row["observed_at"] is not None and (
@@ -640,12 +641,40 @@ def _json_value(payload: Any, names: Sequence[str]) -> Any:
     return None
 
 
+def _active_home_catalog_scope(trading_date: date | None):
+    from topicpilot_api.topic_catalog_cutover_config import configured_scope
+
+    scope = configured_scope()
+    return (
+        scope
+        if scope is not None and trading_date is not None and scope.select(trading_date)
+        else None
+    )
+
+
 def _formal_topic_state_rows(
     session: Session, *, trading_date: date, current_only: bool
 ) -> list[dict[str, Any]]:
     """Read the dynamic formal Topic universe plus formal Score/Lifecycle facts."""
 
-    date_filter = "s.snapshot_date = :trading_date" if current_only else "s.snapshot_date <= :trading_date"
+    date_filter = (
+        "s.snapshot_date = :trading_date" if current_only else "s.snapshot_date <= :trading_date"
+    )
+    scope = _active_home_catalog_scope(trading_date)
+    params: dict[str, Any] = {"trading_date": trading_date}
+    scope_filter = ""
+    score_binding = ""
+    lifecycle_binding = ""
+    if scope is not None:
+        scope_filter = (
+            "AND s.snapshot_date >= :catalog_effective_from "
+            "AND s.metadata->>'catalogScopeFingerprint' = :catalog_fingerprint"
+        )
+        score_binding = "AND f.input_snapshot_id = s.id"
+        lifecycle_binding = "AND l.input_snapshot_id = s.id"
+        params.update(
+            catalog_effective_from=scope.effective_from, catalog_fingerprint=scope.fingerprint()
+        )
     rows = session.execute(
         text(
             f"""
@@ -655,6 +684,7 @@ def _formal_topic_state_rows(
                 FROM topicpilot.topic_snapshots s
                 JOIN topicpilot.topics t ON t.id = s.topic_id
                 WHERE {date_filter}
+                  {scope_filter}
                   AND s.publication_mode = 'FORMAL'
                   AND s.membership_mode = 'PIT_FORMAL'
                   AND s.publication_state = 'PUBLISHED'
@@ -670,7 +700,7 @@ def _formal_topic_state_rows(
                          s.published_at DESC NULLS LAST, s.id DESC
             ), formal_scores AS (
                 SELECT DISTINCT ON (r.topic_id, r.evaluation_date)
-                    r.topic_id, r.evaluation_date, r.score AS formal_score,
+                    r.topic_id, r.evaluation_date, r.input_snapshot_id, r.score AS formal_score,
                     r.grade AS formal_grade, r.eligibility AS score_eligibility,
                     r.evaluation_status AS score_evaluation_status,
                     r.publication_status AS score_publication_status,
@@ -686,7 +716,7 @@ def _formal_topic_state_rows(
                          r.published_at DESC NULLS LAST, r.id DESC
             ), formal_lifecycle AS (
                 SELECT DISTINCT ON (r.topic_id, r.evaluation_date)
-                    r.topic_id, r.evaluation_date, r.previous_stage,
+                    r.topic_id, r.evaluation_date, r.input_snapshot_id, r.previous_stage,
                     r.candidate_stage, r.final_stage, r.stage_trading_days,
                     r.evaluation_status AS lifecycle_evaluation_status,
                     r.data_status AS lifecycle_data_status,
@@ -717,13 +747,13 @@ def _formal_topic_state_rows(
                    l.lifecycle_as_of_at
             FROM current_snapshots s
             LEFT JOIN formal_scores f
-              ON f.topic_id = s.topic_id AND f.evaluation_date = s.snapshot_date
+              ON f.topic_id = s.topic_id AND f.evaluation_date = s.snapshot_date {score_binding}
             LEFT JOIN formal_lifecycle l
-              ON l.topic_id = s.topic_id AND l.evaluation_date = s.snapshot_date
+              ON l.topic_id = s.topic_id AND l.evaluation_date = s.snapshot_date {lifecycle_binding}
             ORDER BY s.snapshot_date, s.topic_slug
             """
         ),
-        {"trading_date": trading_date},
+        params,
     ).mappings()
 
     result: list[dict[str, Any]] = []
@@ -758,23 +788,21 @@ def _formal_topic_state_rows(
         state_memory = row.get("state_memory") or {}
         observation_flags = []
         if isinstance(quality_flags, Mapping):
-            observation_flags = quality_flags.get("observationFlags") or quality_flags.get(
-                "observation_flags"
-            ) or []
+            observation_flags = (
+                quality_flags.get("observationFlags")
+                or quality_flags.get("observation_flags")
+                or []
+            )
         meaningful_expansion = _json_value(
             persistence, ("meaningfulExpansion", "meaningful_expansion")
         )
-        renewed_expansion = _json_value(
-            persistence, ("renewedExpansion", "renewed_expansion")
-        )
+        renewed_expansion = _json_value(persistence, ("renewedExpansion", "renewed_expansion"))
         if meaningful_expansion is None:
             meaningful_expansion = _json_value(
                 state_memory, ("meaningfulExpansion", "meaningful_expansion")
             )
         if renewed_expansion is None:
-            renewed_expansion = _json_value(
-                state_memory, ("renewedExpansion", "renewed_expansion")
-            )
+            renewed_expansion = _json_value(state_memory, ("renewedExpansion", "renewed_expansion"))
         persistence_days = row.get("stage_trading_days")
         if persistence_days is None and isinstance(persistence, Mapping):
             persistence_days = persistence.get("tradingDays")
@@ -798,19 +826,38 @@ def _formal_topic_state_rows(
                 "relative_grade": relative_grade,
                 "formal_lifecycle": row.get("final_stage"),
                 "lifecycle_candidate": row.get("candidate_stage"),
-                "candidate_confirmation_current": confirmation.get("current") if isinstance(confirmation, Mapping) else None,
-                "candidate_confirmation_required": confirmation.get("required") if isinstance(confirmation, Mapping) else None,
-                "confirmation_progress": confirmation if isinstance(confirmation, Mapping) else None,
+                "candidate_confirmation_current": confirmation.get("current")
+                if isinstance(confirmation, Mapping)
+                else None,
+                "candidate_confirmation_required": confirmation.get("required")
+                if isinstance(confirmation, Mapping)
+                else None,
+                "confirmation_progress": confirmation
+                if isinstance(confirmation, Mapping)
+                else None,
                 "persistence_days": persistence_days,
-                "renewed_expansion": renewed_expansion if isinstance(renewed_expansion, bool) else None,
-                "meaningful_expansion": meaningful_expansion if isinstance(meaningful_expansion, bool) else None,
+                "renewed_expansion": renewed_expansion
+                if isinstance(renewed_expansion, bool)
+                else None,
+                "meaningful_expansion": meaningful_expansion
+                if isinstance(meaningful_expansion, bool)
+                else None,
                 "observation_flags": observation_flags,
                 "transition_reason": row.get("transition_reason"),
-                "evaluation_status": row.get("lifecycle_evaluation_status") or row.get("score_evaluation_status"),
+                "evaluation_status": row.get("lifecycle_evaluation_status")
+                or row.get("score_evaluation_status"),
                 "authority_status": "VALID" if authority_valid else "NOT_EVALUABLE",
                 "authority_quality_valid": authority_valid,
                 "as_of_at": max(
-                    (value for value in (row.get("as_of_at"), row.get("score_as_of_at"), row.get("lifecycle_as_of_at")) if value is not None),
+                    (
+                        value
+                        for value in (
+                            row.get("as_of_at"),
+                            row.get("score_as_of_at"),
+                            row.get("lifecycle_as_of_at"),
+                        )
+                        if value is not None
+                    ),
                     default=None,
                 ),
             }
@@ -1009,10 +1056,8 @@ def _turnover_comparison(
         not current_value.is_finite()
         or not previous_value.is_finite()
         or previous_value <= 0
-        or str(current.get("status") or "").upper()
-        not in {"AVAILABLE", "PUBLISHED", "FORMAL"}
-        or str(previous.get("status") or "").upper()
-        not in {"AVAILABLE", "PUBLISHED", "FORMAL"}
+        or str(current.get("status") or "").upper() not in {"AVAILABLE", "PUBLISHED", "FORMAL"}
+        or str(previous.get("status") or "").upper() not in {"AVAILABLE", "PUBLISHED", "FORMAL"}
         or str(current.get("currency") or "").upper() != "TWD"
         or str(previous.get("currency") or "").upper() != "TWD"
         or str(current.get("unit") or "").upper() != "TWD"
@@ -1223,12 +1268,15 @@ def _flow_window(rows: Sequence[Mapping[str, Any]], required_sessions: int) -> d
         row
         for row in rows
         if str(row.get("availability") or "").upper() == "AVAILABLE"
-        and all(row.get(f"{prefix}_net") is not None for prefix in (
-            "foreign",
-            "investment_trust",
-            "dealer",
-            "total",
-        ))
+        and all(
+            row.get(f"{prefix}_net") is not None
+            for prefix in (
+                "foreign",
+                "investment_trust",
+                "dealer",
+                "total",
+            )
+        )
     ][:required_sessions]
     unit = rows[0].get("unit") if rows else "TWD"
     scale = int(rows[0].get("scale") or 0) if rows else 0
@@ -1373,14 +1421,8 @@ def _read_home_institutional_flow(
     # The visible Today card is a same-date whole-market fact.  Historical
     # rows remain available for rolling windows, but they must never be used
     # as a silent carry-forward when either exchange has no current session.
-    current_rows = [
-        rows_by_market.get(market, {}).get(trading_date)
-        for market in ("TPE", "TWO")
-    ]
-    if any(
-        row is None or row.get("availability") != "AVAILABLE"
-        for row in current_rows
-    ):
+    current_rows = [rows_by_market.get(market, {}).get(trading_date) for market in ("TPE", "TWO")]
+    if any(row is None or row.get("availability") != "AVAILABLE" for row in current_rows):
         return None
 
     markets: list[dict[str, Any]] = []
@@ -1420,18 +1462,33 @@ def _read_home_institutional_flow(
             }
         )
     available = [item for item in markets if item["availability"] == "AVAILABLE"]
-    status = "AVAILABLE" if len(available) == len(markets) else "PARTIAL" if available else "UNAVAILABLE"
+    status = (
+        "AVAILABLE" if len(available) == len(markets) else "PARTIAL" if available else "UNAVAILABLE"
+    )
     freshness_values = {str(item.get("freshness") or "UNKNOWN") for item in markets}
-    freshness = "CURRENT" if freshness_values == {"CURRENT"} else "STALE" if "STALE" in freshness_values else "UNKNOWN"
+    freshness = (
+        "CURRENT"
+        if freshness_values == {"CURRENT"}
+        else "STALE"
+        if "STALE" in freshness_values
+        else "UNKNOWN"
+    )
     return {
         "contractVersion": "market-institutional-flow.formal.v1",
-        "asOfDate": max((item.get("asOfDate") for item in markets if item.get("asOfDate")), default=None),
+        "asOfDate": max(
+            (item.get("asOfDate") for item in markets if item.get("asOfDate")), default=None
+        ),
         "status": status,
         "freshness": freshness,
         "markets": markets,
         "aggregate": _aggregate_home_institutional_flow(markets),
-        "sourceAsOf": max((item.get("sourceAsOf") for item in markets if item.get("sourceAsOf")), default=None),
-        "source": ";".join(sorted({str(row.get("source_provider")) for row in rows if row.get("source_provider")})) or None,
+        "sourceAsOf": max(
+            (item.get("sourceAsOf") for item in markets if item.get("sourceAsOf")), default=None
+        ),
+        "source": ";".join(
+            sorted({str(row.get("source_provider")) for row in rows if row.get("source_provider")})
+        )
+        or None,
         "unit": rows[0].get("unit") or "TWD",
         "scale": int(rows[0].get("scale") or 0),
     }
@@ -1560,10 +1617,21 @@ def _read_formal_topic_signal_rows(
 
     if trading_date is None:
         return []
+    params: dict[str, Any] = {"trading_date": trading_date}
+    scope = _active_home_catalog_scope(trading_date)
+    scope_filter = ""
+    if scope is not None:
+        scope_filter = (
+            "AND ts.snapshot_date >= :catalog_effective_from "
+            "AND ts.metadata->>'catalogScopeFingerprint' = :catalog_fingerprint"
+        )
+        params.update(
+            catalog_effective_from=scope.effective_from, catalog_fingerprint=scope.fingerprint()
+        )
     try:
         rows = session.execute(
             text(
-                """
+                f"""
                 SELECT ts.snapshot_date, ts.topic_id, ts.topic_slug, ts.topic_name,
                        ts.stock_count AS formal_member_count,
                        mf.structural_role, mf.fact_state, mf.change_pct
@@ -1571,6 +1639,7 @@ def _read_formal_topic_signal_rows(
                 JOIN topicpilot.topic_snapshot_member_facts mf
                   ON mf.snapshot_id = ts.id
                 WHERE ts.snapshot_date <= :trading_date
+                  {scope_filter}
                   AND ts.publication_mode = 'FORMAL'
                   AND ts.publication_state = 'PUBLISHED'
                   AND NOT EXISTS (
@@ -1581,7 +1650,7 @@ def _read_formal_topic_signal_rows(
                 ORDER BY ts.snapshot_date DESC, ts.topic_slug, mf.membership_order
                 """
             ),
-            {"trading_date": trading_date},
+            params,
         ).mappings()
     except SQLAlchemyError:
         session.rollback()
@@ -1660,7 +1729,9 @@ def _aggregate_fact_input(item: Any) -> dict[str, Any]:
         "unchanged": raw.get("unchanged", raw.get("flat")),
         "unavailable": raw.get("unavailable"),
         "limitUpCount": raw.get("limit_up_count", raw.get("limitUpCount", raw.get("limitUp"))),
-        "limitDownCount": raw.get("limit_down_count", raw.get("limitDownCount", raw.get("limitDown"))),
+        "limitDownCount": raw.get(
+            "limit_down_count", raw.get("limitDownCount", raw.get("limitDown"))
+        ),
         "source": raw.get("source"),
         "sourceEndpoint": raw.get("source_endpoint", raw.get("sourceEndpoint")),
         "lineage": raw.get("lineage"),
@@ -1710,12 +1781,24 @@ def materialize_home_v2(
             breadth_payload.append(
                 {
                     "market": market,
-                    "eligible": int(fact["eligible"]) if available and fact.get("eligible") is not None else None,
-                    "observed": int(fact["observed"]) if available and fact.get("observed") is not None else None,
-                    "advance": int(fact["advancers"]) if available and fact.get("advancers") is not None else None,
-                    "decline": int(fact["decliners"]) if available and fact.get("decliners") is not None else None,
-                    "flat": int(fact["unchanged"]) if available and fact.get("unchanged") is not None else None,
-                    "unavailable": int(fact["unavailable"]) if available and fact.get("unavailable") is not None else None,
+                    "eligible": int(fact["eligible"])
+                    if available and fact.get("eligible") is not None
+                    else None,
+                    "observed": int(fact["observed"])
+                    if available and fact.get("observed") is not None
+                    else None,
+                    "advance": int(fact["advancers"])
+                    if available and fact.get("advancers") is not None
+                    else None,
+                    "decline": int(fact["decliners"])
+                    if available and fact.get("decliners") is not None
+                    else None,
+                    "flat": int(fact["unchanged"])
+                    if available and fact.get("unchanged") is not None
+                    else None,
+                    "unavailable": int(fact["unavailable"])
+                    if available and fact.get("unavailable") is not None
+                    else None,
                     "coverage": {
                         "denominator": "official whole-market stock aggregate",
                         "universeLabel": "TWSE／TPEx 官方全市場股票彙總的正式廣度觀測",
@@ -1757,9 +1840,7 @@ def materialize_home_v2(
                 "unavailable": int(row["unavailable"] or 0),
                 "coverage": {
                     "denominator": "active date-effective EQUITY instruments in TPE/TWO",
-                    "universeLabel": (
-                        "上市＋上櫃活躍、具日期效力的 EQUITY 之正式日線觀測"
-                    ),
+                    "universeLabel": ("上市＋上櫃活躍、具日期效力的 EQUITY 之正式日線觀測"),
                     "eligible": int(row["eligible"] or 0),
                     "observed": int(row["observed"] or 0),
                 },
@@ -1801,8 +1882,12 @@ def materialize_home_v2(
             and item.reason_code not in {"MISSING_MARKET_DATA", "PROVIDER_ERROR", "DATE_MISMATCH"}
             for item in unavailable_instruments
         ),
-        "coveragePct": round(read_model_priced / read_model_eligible * 100, 4) if read_model_eligible else 0,
-        "coveredCoveragePct": round(read_model_covered / read_model_eligible * 100, 4) if read_model_eligible else 0,
+        "coveragePct": round(read_model_priced / read_model_eligible * 100, 4)
+        if read_model_eligible
+        else 0,
+        "coveredCoveragePct": round(read_model_covered / read_model_eligible * 100, 4)
+        if read_model_eligible
+        else 0,
         "source": "topicpilot.canonical_daily_market_read_model",
     }
 
@@ -1962,8 +2047,16 @@ def materialize_home_v2(
     turnover = _attach_turnover_comparison(
         turnover, _read_previous_session_turnover(session, trading_date)
     )
-    available_indices = [item for item in indices if item.get("status") == "AVAILABLE" and item.get("value") is not None]
-    available_turnover = [item for item in turnover if item.get("status") == "AVAILABLE" and item.get("value") is not None]
+    available_indices = [
+        item
+        for item in indices
+        if item.get("status") == "AVAILABLE" and item.get("value") is not None
+    ]
+    available_turnover = [
+        item
+        for item in turnover
+        if item.get("status") == "AVAILABLE" and item.get("value") is not None
+    ]
     market_facts_available = bool(available_indices or available_turnover or total_observed)
     if aggregate_inputs:
         market_data_status = (
@@ -1984,18 +2077,35 @@ def materialize_home_v2(
     aggregate_limits = [item for item in aggregate_inputs if item.get("status") == "AVAILABLE"]
     limit_up_values = [item.get("limitUpCount") for item in aggregate_limits]
     limit_down_values = [item.get("limitDownCount") for item in aggregate_limits]
-    limits_complete = len(aggregate_limits) == 2 and all(value is not None for value in limit_up_values + limit_down_values)
+    limits_complete = len(aggregate_limits) == 2 and all(
+        value is not None for value in limit_up_values + limit_down_values
+    )
     limits_payload = {
         "limitUp": sum(int(value) for value in limit_up_values) if limits_complete else None,
         "limitDown": sum(int(value) for value in limit_down_values) if limits_complete else None,
-        "reasonCode": None if limits_complete else "PARTIAL_LIMIT_AUTHORITY" if aggregate_limits else "UPSTREAM_SOURCE_UNAVAILABLE",
-        "source": ";".join(sorted({str(item.get("source")) for item in aggregate_inputs if item.get("source")})) or "official market aggregate provider",
+        "reasonCode": None
+        if limits_complete
+        else "PARTIAL_LIMIT_AUTHORITY"
+        if aggregate_limits
+        else "UPSTREAM_SOURCE_UNAVAILABLE",
+        "source": ";".join(
+            sorted({str(item.get("source")) for item in aggregate_inputs if item.get("source")})
+        )
+        or "official market aggregate provider",
     }
     market_overview_payload = {
         "dataDate": trading_date,
         "updatedAt": breadth_as_of,
         "dataStatus": market_data_status,
-        "trackedStockCount": (sum(int(item.get("eligible") or 0) for item in breadth_payload) if official_breadth_complete else None) if aggregate_inputs else total_eligible if not stock_quote_coverage_incomplete else None,
+        "trackedStockCount": (
+            sum(int(item.get("eligible") or 0) for item in breadth_payload)
+            if official_breadth_complete
+            else None
+        )
+        if aggregate_inputs
+        else total_eligible
+        if not stock_quote_coverage_incomplete
+        else None,
         "trackedTopicCount": 0,
         "latestSnapshotTime": breadth_as_of,
         "marketHealth": market_health,
@@ -2008,14 +2118,28 @@ def materialize_home_v2(
         "source": HOME_SOURCE,
     }
     market_status = market_data_status
-    market_reason = None if market_status == "AVAILABLE" else "PARTIAL_MARKET_FACTS" if market_status == "PARTIAL" else "NO_PUBLISHED_MARKET_FACTS"
+    market_reason = (
+        None
+        if market_status == "AVAILABLE"
+        else "PARTIAL_MARKET_FACTS"
+        if market_status == "PARTIAL"
+        else "NO_PUBLISHED_MARKET_FACTS"
+    )
     market_section = _status(
         market_status,
         data_date=trading_date,
         as_of=breadth_as_of,
         source=HOME_SOURCE,
         reason_code=market_reason,
-        detail=("official whole-market aggregate facts are available" if aggregate_inputs and market_status == "AVAILABLE" else "official whole-market aggregate facts are partial" if aggregate_inputs else "canonical breadth is available" if total_observed else "no canonical daily breadth rows"),
+        detail=(
+            "official whole-market aggregate facts are available"
+            if aggregate_inputs and market_status == "AVAILABLE"
+            else "official whole-market aggregate facts are partial"
+            if aggregate_inputs
+            else "canonical breadth is available"
+            if total_observed
+            else "no canonical daily breadth rows"
+        ),
         payload=market_overview_payload,
     )
 
@@ -2059,7 +2183,9 @@ def materialize_home_v2(
         formal_topic_history,
         target_date=trading_date,
     )
-    rotation_as_of = max((row["as_of_at"] for row in formal_topic_history if row.get("as_of_at")), default=None)
+    rotation_as_of = max(
+        (row["as_of_at"] for row in formal_topic_history if row.get("as_of_at")), default=None
+    )
     rotation_session_count = len(
         {
             row.get("snapshot_date") or row.get("evaluation_date")
@@ -2121,7 +2247,12 @@ def materialize_home_v2(
     section_statuses = {key: sections[key].status_payload() for key in SECTION_KEYS}
     generated_at = generated_at
     published_at = generated_at if publication_state == "PUBLISHED" else None
+    catalog_scope = _active_home_catalog_scope(trading_date)
+    catalog_identity = (
+        {"catalogScopeFingerprint": catalog_scope.fingerprint()} if catalog_scope else {}
+    )
     publication_input = {
+        **catalog_identity,
         "tradingDate": trading_date,
         "sourceRunId": source_run_id,
         "marketIndexProvenance": {
@@ -2152,6 +2283,7 @@ def materialize_home_v2(
             "sourceRunId": source_run_id,
             "sourceDatasetId": source_dataset_id,
             "lineage": {
+                **catalog_identity,
                 "canonicalDailyMarket": "topicpilot.vw_daily_market_observations",
                 "formalTopics": "topicpilot.topic_snapshots + formal Topic Strength/Lifecycle results",
             },
@@ -2171,14 +2303,26 @@ def materialize_home_v2(
         "opportunities": [],
         "sectionStatuses": section_statuses,
         "dataQuality": {
-            "status": "AVAILABLE" if publication_state == "PUBLISHED" and market_section.status == "AVAILABLE" and all(
-                item.status != "UNAVAILABLE" for key, item in sections.items() if key in {"marketOverview"}
-            ) else "PARTIAL" if publication_state == "PUBLISHED" else "UNAVAILABLE",
+            "status": "AVAILABLE"
+            if publication_state == "PUBLISHED"
+            and market_section.status == "AVAILABLE"
+            and all(
+                item.status != "UNAVAILABLE"
+                for key, item in sections.items()
+                if key in {"marketOverview"}
+            )
+            else "PARTIAL"
+            if publication_state == "PUBLISHED"
+            else "UNAVAILABLE",
             "source": HOME_SOURCE,
             "classification": "FORMAL",
             "temporarySections": ["opportunities"],
-            "missingSections": [key for key, item in sections.items() if item.status == "UNAVAILABLE"],
-            "notes": ["題材動態快訊由正式 Topic state comparison 提供；Opportunities 不參與 Today V1 正式發布 gate。"],
+            "missingSections": [
+                key for key, item in sections.items() if item.status == "UNAVAILABLE"
+            ],
+            "notes": [
+                "題材動態快訊由正式 Topic state comparison 提供；Opportunities 不參與 Today V1 正式發布 gate。"
+            ],
             "diagnosticCodes": {
                 key: item.reason_code for key, item in sections.items() if item.reason_code
             },
@@ -2244,7 +2388,9 @@ def materialize_home_v2(
                 reason_code=item.reason_code,
                 user_message=item.user_message,
                 diagnostic_detail=item.diagnostic_detail,
-                payload=_json_safe(item.payload) if isinstance(item.payload, Mapping) else {"items": _json_safe(item.payload)},
+                payload=_json_safe(item.payload)
+                if isinstance(item.payload, Mapping)
+                else {"items": _json_safe(item.payload)},
             )
         )
     for item in indices:
@@ -2272,10 +2418,16 @@ def materialize_home_v2(
                     "low": _number(item.get("low")),
                     "sourceDataset": item.get("sourceDataset"),
                     "sourceEndpoint": item.get("sourceEndpoint"),
-                    "providerProvenance": _json_safe(next(
-                        (fact.get("providerProvenance") for fact in index_inputs
-                         if fact.get("market") == item.get("market")), None,
-                    )),
+                    "providerProvenance": _json_safe(
+                        next(
+                            (
+                                fact.get("providerProvenance")
+                                for fact in index_inputs
+                                if fact.get("market") == item.get("market")
+                            ),
+                            None,
+                        )
+                    ),
                 },
             )
         )
@@ -2389,6 +2541,13 @@ def read_latest_home_publication(
     if not row:
         return None
     payload = dict(row["payload"])
+    publication = payload.get("publication") or {}
+    scope = _active_home_catalog_scope(trading_date or _as_date(publication.get("tradingDate")))
+    if (
+        scope is not None
+        and (publication.get("lineage") or {}).get("catalogScopeFingerprint") != scope.fingerprint()
+    ):
+        return None
     market_overview = payload.get("marketOverview")
     if isinstance(market_overview, Mapping):
         enriched_overview = dict(market_overview)
@@ -2411,8 +2570,7 @@ def read_latest_home_publication(
         turnover = enriched_overview.get("turnover")
         if isinstance(turnover, list):
             if not any(
-                isinstance(item, Mapping) and item.get("market") == "TOTAL"
-                for item in turnover
+                isinstance(item, Mapping) and item.get("market") == "TOTAL" for item in turnover
             ):
                 total_turnover = _derived_total_turnover(
                     [item for item in turnover if isinstance(item, Mapping)]
@@ -2446,7 +2604,9 @@ def empty_home_v2(
 ) -> dict[str, Any]:
     """Return a typed, product-safe fail-closed envelope before first publish."""
 
-    stale_reason = "STALE_FORMAL_PUBLICATION" if stale_formal_publication else "NO_PUBLISHED_MARKET_FACTS"
+    stale_reason = (
+        "STALE_FORMAL_PUBLICATION" if stale_formal_publication else "NO_PUBLISHED_MARKET_FACTS"
+    )
 
     def empty_status(key: str) -> dict[str, Any]:
         if key == "marketOverview":
@@ -2538,11 +2698,13 @@ def empty_home_v2(
             "source": HOME_SOURCE,
             "classification": "FORMAL",
             "temporarySections": ["marketEvents", "opportunities"],
-            "missingSections": [key for key in SECTION_KEYS if statuses[key]["status"] == "UNAVAILABLE"],
-            "notes": [USER_MESSAGES["STALE_FORMAL_PUBLICATION"]] if stale_formal_publication else [],
-            "diagnosticCodes": {
-                key: statuses[key]["reasonCode"] for key in SECTION_KEYS
-            },
+            "missingSections": [
+                key for key in SECTION_KEYS if statuses[key]["status"] == "UNAVAILABLE"
+            ],
+            "notes": [USER_MESSAGES["STALE_FORMAL_PUBLICATION"]]
+            if stale_formal_publication
+            else [],
+            "diagnosticCodes": {key: statuses[key]["reasonCode"] for key in SECTION_KEYS},
         },
     }
 

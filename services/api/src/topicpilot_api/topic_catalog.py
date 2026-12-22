@@ -18,14 +18,15 @@ from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
 
 from topicpilot_api.problems import NotFoundProblem
+from topicpilot_api.topic_catalog_scope import (
+    CatalogDisplayScope,
+    CatalogScopeMismatch,
+    TopicCatalogUnavailable,
+)
 from topicpilot_api.topic_daily_state import FORMAL_MAPPING_EARLIEST_DATE
 
 TAIPEI = ZoneInfo("Asia/Taipei")
 MAX_HISTORY_DAYS = 366
-
-
-class TopicCatalogUnavailable(RuntimeError):
-    """Raised when the identity read model itself cannot be queried."""
 
 
 TOPIC_CATALOG_ROWS_SQL = text(
@@ -508,7 +509,7 @@ def _build_topic(
 
 
 def _component_state(
-    session: Session, as_of: date
+    session: Session, as_of: date, display_scope: CatalogDisplayScope | None = None
 ) -> tuple[
     list[Any],
     dict[str, dict[str, Any]],
@@ -521,9 +522,19 @@ def _component_state(
     topics = _load_catalog_rows(session, as_of)
     hierarchy_rows = _load_hierarchy_rows(session, as_of)
     member_rows = _load_member_rows(session, as_of)
+    if display_scope is not None and display_scope.select(as_of):
+        try:
+            topics, hierarchy_rows, member_rows = display_scope.project(
+                topics, hierarchy_rows, member_rows
+            )
+        except CatalogScopeMismatch as exc:
+            raise TopicCatalogUnavailable("Selected catalog version is incomplete") from exc
+        # Previewing memberships does not grant matching score authority.
+        current_snapshots, snapshot_authority_available = {}, False
+    else:
+        current_snapshots, snapshot_authority_available = _load_current_snapshots(session, as_of)
     hierarchy = _hierarchy_by_topic(hierarchy_rows)
     members = _members_by_topic(member_rows)
-    current_snapshots, snapshot_authority_available = _load_current_snapshots(session, as_of)
     hierarchy_versions: dict[str, list[str | None]] = defaultdict(list)
     for row in hierarchy_rows:
         hierarchy_versions[_id(row["parent_topic_id"])].append(row["hierarchy_version"])
@@ -644,8 +655,36 @@ def read_topic_minimum_page(
     limit: int = 200,
     offset: int = 0,
     view: str = "full",
+    display_scope: CatalogDisplayScope | None = None,
 ) -> dict[str, Any]:
     effective_as_of = as_of or _today()
+    if view == "summary" and display_scope is not None and display_scope.select(effective_as_of):
+        topics, hierarchy, members, snapshots, available, hv, rv = _component_state(
+            session, effective_as_of, display_scope
+        )
+        counts = {
+            tid: {"memberCount": len(items), "relationVersion": _versions(rv[tid])}
+            for tid, items in members.items()
+        }
+        items = [
+            _topic_summary_item(
+                topic,
+                as_of=effective_as_of,
+                hierarchy=hierarchy,
+                member_counts=counts,
+                current_snapshots=snapshots,
+                snapshot_authority_available=available,
+                hierarchy_versions=hv,
+            )
+            for topic in topics[offset : offset + limit]
+        ]
+        return {
+            "items": items,
+            "total": len(topics),
+            "limit": limit,
+            "offset": offset,
+            "asOf": effective_as_of,
+        }
     if view == "summary":
         (
             topics,
@@ -682,7 +721,7 @@ def read_topic_minimum_page(
         snapshot_authority_available,
         hierarchy_versions,
         member_versions,
-    ) = _component_state(session, effective_as_of)
+    ) = _component_state(session, effective_as_of, display_scope)
     items = [
         _build_topic(
             topic,
@@ -705,10 +744,17 @@ def read_topic_minimum_page(
     }
 
 
-def read_topic_minimum(session: Session, slug: str, *, as_of: date | None = None) -> dict[str, Any]:
+def read_topic_minimum(
+    session: Session,
+    slug: str,
+    *,
+    as_of: date | None = None,
+    display_scope: CatalogDisplayScope | None = None,
+) -> dict[str, Any]:
     effective_as_of = as_of or _today()
-    topics = _load_catalog_rows(session, effective_as_of, slug)
-    if not topics:
+    scoped = display_scope is not None and display_scope.select(effective_as_of)
+    topics = [] if scoped else _load_catalog_rows(session, effective_as_of, slug)
+    if not scoped and not topics:
         raise NotFoundProblem(f"Topic {slug!r} was not found in the Topic catalog")
     (
         _all_topics,
@@ -718,7 +764,11 @@ def read_topic_minimum(session: Session, slug: str, *, as_of: date | None = None
         snapshot_authority_available,
         hierarchy_versions,
         member_versions,
-    ) = _component_state(session, effective_as_of)
+    ) = _component_state(session, effective_as_of, display_scope)
+    if scoped:
+        topics = [topic for topic in _all_topics if topic["slug"] == slug]
+        if not topics:
+            raise NotFoundProblem(f"Topic {slug!r} was not found in the selected catalog")
     return _build_topic(
         topics[0],
         as_of=effective_as_of,

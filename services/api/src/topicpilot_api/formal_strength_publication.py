@@ -286,7 +286,7 @@ def _active_leaf_topics(session: Session, as_of_date: date) -> list[Topic]:
             )
         )
     )
-    return [
+    leaves = [
         topic
         for topic in topics
         if topic.id in child_ids
@@ -294,6 +294,9 @@ def _active_leaf_topics(session: Session, as_of_date: date) -> list[Topic]:
         and (topic.valid_from is None or topic.valid_from <= as_of_date)
         and (topic.valid_to is None or topic.valid_to >= as_of_date)
     ]
+    from .topic_catalog_cutover_config import exact_scoped_leaves
+
+    return exact_scoped_leaves(leaves, as_of_date)
 
 
 def _active_snapshots(session: Session, evaluation_date: date) -> dict[UUID, list[TopicSnapshot]]:
@@ -312,8 +315,10 @@ def _active_snapshots(session: Session, evaluation_date: date) -> dict[UUID, lis
             )
         )
     )
+    from .topic_catalog_cutover_config import scoped_snapshot_rows
+
     grouped: dict[UUID, list[TopicSnapshot]] = defaultdict(list)
-    for row in rows:
+    for row in scoped_snapshot_rows(rows, evaluation_date):
         grouped[row.topic_id].append(row)
     return grouped
 
@@ -431,8 +436,13 @@ def _topic_history(session: Session, topic_id: UUID, evaluation_date: date) -> l
             .order_by(TopicScoreFormalResult.evaluation_date)
         )
     )
+    from .topic_catalog_cutover_config import active_scope_for_date
+
+    scope = active_scope_for_date(evaluation_date)
     result: list[dict[str, Any]] = []
     for row in rows:
+        if scope is not None and row.evaluation_date < scope.effective_from:
+            continue
         components = row.components
         if not isinstance(components, Mapping):
             # Earlier persisted rows may contain a legacy JSON array rather
@@ -606,7 +616,16 @@ class FormalStrengthPublisher:
         context: MarketContext,
         history: Sequence[Mapping[str, Any]],
     ) -> dict[str, Any]:
-        resolution = resolve_score_projection(self.session, topic.id, evaluation_date)
+        from topicpilot_api.topic_catalog_cutover_config import configured_scope
+
+        scope = configured_scope()
+        # A cutover supersedes old projection rows but does not erase their dated authority.
+        if scope is not None and evaluation_date < scope.effective_from:
+            resolution = resolve_score_projection(
+                self.session, topic.id, evaluation_date, read_mode="HISTORICAL"
+            )
+        else:
+            resolution = resolve_score_projection(self.session, topic.id, evaluation_date)
         eligible_facts = _return_eligible_facts(facts)
         importance = {
             UUID(member.instrument_id): float(member.score_importance)
@@ -713,9 +732,7 @@ class FormalStrengthPublisher:
                 "observedMemberCount": len(eligible_facts),
                 **excluded_member_counts(facts),
                 "dailyCalculationDenominator": len(eligible_facts),
-                "coveragePct": (
-                    len(eligible_facts) * 100.0 / len(facts) if facts else 0.0
-                ),
+                "coveragePct": (len(eligible_facts) * 100.0 / len(facts) if facts else 0.0),
                 "roleAuthorityComplete": True,
             },
             "quality_flags": quality_flags,

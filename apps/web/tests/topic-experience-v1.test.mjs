@@ -36,7 +36,7 @@ test("Topic Detail keeps knowledge, history and exact members separate", async (
     read("lib/topic-api.ts"),
   ]);
   for (const marker of ["今日判讀", "題材介紹", "今日強度與結構", "題材生命週期", "歷史走勢與階段", "題材成分", "<details>", "歷史走勢尚未提供"]) assert.match(page, new RegExp(marker));
-  for (const header of ["股號", "股名", "角色", "今日漲跌幅"]) assert.match(page, new RegExp(`<th>${header}</th>`));
+  for (const header of ["股號", "股名", "題材關聯", "結構角色", "今日漲跌幅"]) assert.match(page, new RegExp(`<th>${header}</th>`));
   assert.match(page, /fetchTopicHistory/);
   assert.match(api, /relativeScore: null/);
   assert.match(page, /href=\{`\/stocks\/\$\{member\.code\}`\}/);

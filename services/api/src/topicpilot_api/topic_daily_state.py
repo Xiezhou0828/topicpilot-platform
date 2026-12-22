@@ -49,6 +49,7 @@ from topicpilot_api.previous_close_authority import (
     PreviousCloseEvidence,
     resolve_missing_daily_comparator,
 )
+from topicpilot_api.topic_catalog_cutover_config import configured_scope
 from topicpilot_api.topic_engine.structural_role_authority import (
     AUTHORITY_APPROVED,
     AUTHORITY_READ_HISTORICAL,
@@ -165,6 +166,7 @@ class MembershipSnapshot:
     excluded_count: int
     excluded_reasons: tuple[tuple[str, str], ...]
     members: tuple[MembershipMember, ...]
+    catalog_scope_fingerprint: str | None = None
 
 
 @dataclass(frozen=True)
@@ -313,12 +315,29 @@ def _active_reference_binding(
     )
 
 
+class CatalogScopeMembershipMismatch(FormalAuthorityUnavailable):
+    """The selected release requires authority not present in the formal DB."""
+
+
+def _catalog_scoped_candidates(
+    candidates: list[Any], expected_memberships: Mapping[UUID, str]
+) -> list[Any]:
+    """Intersect with the selected catalog; reject missing, duplicate or changed authority."""
+    selected = [row for row in candidates if row.instrument_id in expected_memberships]
+    actual = {row.instrument_id: row.relation_type for row in selected}
+    if len(selected) != len(actual) or actual != dict(expected_memberships):
+        raise CatalogScopeMembershipMismatch("CATALOG_SCOPE_MEMBERSHIP_AUTHORITY_MISMATCH")
+    return selected
+
+
 def resolve_formal_membership(
     session: Session,
     topic_id: UUID,
     trading_date: date,
     *,
     mapping_effective_from: date = FORMAL_MAPPING_EARLIEST_DATE,
+    expected_memberships: Mapping[UUID, str] | None = None,
+    catalog_scope_fingerprint: str | None = None,
 ) -> MembershipSnapshot:
     """Resolve one deterministic point-in-time member set.
 
@@ -384,6 +403,10 @@ def resolve_formal_membership(
             )
         )
     )
+    if (expected_memberships is None) != (catalog_scope_fingerprint is None):
+        raise FormalAuthorityUnavailable("CATALOG_SCOPE_BINDING_REQUIRED")
+    if expected_memberships is not None:
+        candidates = _catalog_scoped_candidates(candidates, expected_memberships)
     if not candidates:
         raise FormalAuthorityUnavailable("topic has no date-valid effective relations")
 
@@ -517,6 +540,8 @@ def resolve_formal_membership(
         ],
         "excluded": list(excluded_reasons),
     }
+    if catalog_scope_fingerprint is not None:
+        membership_payload["catalogScopeFingerprint"] = catalog_scope_fingerprint
     membership_hash = _hash_payload(membership_payload)
     return MembershipSnapshot(
         topic_id=topic_id,
@@ -534,6 +559,7 @@ def resolve_formal_membership(
         excluded_count=len(excluded_reasons),
         excluded_reasons=excluded_reasons,
         members=member_order,
+        catalog_scope_fingerprint=catalog_scope_fingerprint,
     )
 
 
@@ -813,11 +839,7 @@ def read_canonical_member_facts(
             else "UNKNOWN"
         )
         observed_at = (
-            price["observed_at"]
-            if price is not None
-            else status["observed_at"]
-            if status
-            else None
+            price["observed_at"] if price is not None else status["observed_at"] if status else None
         )
         retrieved_at = (
             price["retrieved_at"]
@@ -953,6 +975,12 @@ def plan_formal_materialization(
             select(Topic).where(Topic.status.not_in(("DISABLED", "RETIRED"))).order_by(Topic.slug)
         )
     )
+    scope = configured_scope()
+    labels, expected = scope.validated_authority() if scope else ({}, {})
+    scope_fingerprint = scope.fingerprint() if scope else None
+    scope_members: dict[str, dict[UUID, str]] = defaultdict(dict)
+    for (topic_id, stock_id), kind in expected.items():
+        scope_members[topic_id][UUID(stock_id)] = kind
     plans: list[DateMaterializationPlan] = []
     for trading_date in sorted(set(dates)):
         if trading_date < FORMAL_MAPPING_EARLIEST_DATE:
@@ -963,22 +991,44 @@ def plan_formal_materialization(
             )
             continue
         topic_plans: list[TopicMaterializationPlan] = []
-        for topic in topics:
+        scoped = scope is not None and scope.select(trading_date)
+        current_topics = (
+            [topic for topic in topics if str(topic.id) in labels] if scoped else topics
+        )
+        if scoped and {str(topic.id) for topic in current_topics} != labels.keys():
+            raise FormalAuthorityUnavailable("CATALOG_SCOPE_TOPIC_AUTHORITY_MISMATCH")
+        for topic in current_topics:
+            label = labels.get(str(topic.id)) if scoped else None
+            topic_slug = label.slug if label else topic.slug
+            topic_name = label.name if label else topic.name
+            scope_args = (
+                {
+                    "expected_memberships": scope_members.get(str(topic.id), {}),
+                    "catalog_scope_fingerprint": scope_fingerprint,
+                }
+                if scoped
+                else {}
+            )
             try:
-                membership = resolve_formal_membership(session, topic.id, trading_date)
+                membership = resolve_formal_membership(
+                    session, topic.id, trading_date, **scope_args
+                )
                 facts = read_canonical_member_facts(
                     session,
                     trading_date,
                     membership.members,
                     tolerated_missing_quotes=tolerated_missing_quotes,
                 )
+            except CatalogScopeMembershipMismatch:
+                # Do not publish a partial release over contradictory authority.
+                raise
             except FormalAuthorityUnavailable as exc:
                 topic_plans.append(
                     TopicMaterializationPlan(
                         trading_date,
                         topic.id,
-                        topic.slug,
-                        topic.name,
+                        topic_slug,
+                        topic_name,
                         "UNAVAILABLE",
                         str(exc),
                         None,
@@ -994,8 +1044,8 @@ def plan_formal_materialization(
                     TopicMaterializationPlan(
                         trading_date,
                         topic.id,
-                        topic.slug,
-                        topic.name,
+                        topic_slug,
+                        topic_name,
                         "UNAVAILABLE",
                         "NO_ACCEPTED_MEMBER_OBSERVATION_EVIDENCE",
                         membership,
@@ -1005,7 +1055,7 @@ def plan_formal_materialization(
                 continue
             topic_plans.append(
                 TopicMaterializationPlan(
-                    trading_date, topic.id, topic.slug, topic.name, "READY", None, membership, facts
+                    trading_date, topic.id, topic_slug, topic_name, "READY", None, membership, facts
                 )
             )
         ready = any(item.status == "READY" for item in topic_plans)
@@ -1106,6 +1156,11 @@ def _snapshot_values(
         "calculation_version": CALCULATION_VERSION,
         "metadata_payload": {
             "authority": "FORMAL_PIT_TOPIC_DAILY_STATE",
+            **(
+                {"catalogScopeFingerprint": membership.catalog_scope_fingerprint}
+                if membership.catalog_scope_fingerprint
+                else {}
+            ),
             "dailyReturnExclusionPolicyVersion": DAILY_RETURN_EXCLUSION_POLICY_VERSION,
         },
         "publication_mode": FORMAL_PUBLICATION_MODE,

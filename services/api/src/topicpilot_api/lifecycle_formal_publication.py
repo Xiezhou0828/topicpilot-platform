@@ -143,7 +143,9 @@ def _active_leaf_topics(session: Session, as_of_date: date) -> list[Topic]:
         and (getattr(topic, "valid_from", None) is None or topic.valid_from <= as_of_date)
         and (getattr(topic, "valid_to", None) is None or topic.valid_to >= as_of_date)
     ]
-    return leaves
+    from .topic_catalog_cutover_config import exact_scoped_leaves
+
+    return exact_scoped_leaves(leaves, as_of_date)
 
 
 def _formal_snapshots_for_date(
@@ -166,8 +168,10 @@ def _formal_snapshots_for_date(
             .order_by(TopicSnapshot.topic_slug, TopicSnapshot.id)
         )
     )
+    from .topic_catalog_cutover_config import scoped_snapshot_rows
+
     grouped: dict[UUID, list[TopicSnapshot]] = defaultdict(list)
-    for row in rows:
+    for row in scoped_snapshot_rows(rows, evaluation_date):
         grouped[row.topic_id].append(row)
     return grouped
 
@@ -259,9 +263,7 @@ def _state_from_row(row: TopicLifecycleFormalResult) -> dict[str, Any]:
 
     return {
         "final_stage": row.final_stage or last_published.get("finalStage"),
-        "stage_entered_at": as_date(
-            row.stage_entered_at or last_published.get("stageEnteredAt")
-        ),
+        "stage_entered_at": as_date(row.stage_entered_at or last_published.get("stageEnteredAt")),
         "stage_trading_days": (
             row.stage_trading_days
             if row.stage_trading_days is not None
@@ -296,8 +298,13 @@ def _previous_formal_states(session: Session, evaluation_date: date) -> dict[UUI
             )
         )
     )
+    from .topic_catalog_cutover_config import active_scope_for_date
+
+    scope = active_scope_for_date(evaluation_date)
     states: dict[UUID, dict[str, Any]] = {}
     for row in rows:
+        if scope is not None and row.evaluation_date < scope.effective_from:
+            continue
         candidate = _state_from_row(row)
         if candidate["final_stage"] is not None:
             states[row.topic_id] = candidate
@@ -362,9 +369,7 @@ def _unavailable_values(
     previous_memory["lastPublishedState"] = {
         "finalStage": previous_stage,
         "stageEnteredAt": (
-            stage_entered_at.isoformat()
-            if isinstance(stage_entered_at, date)
-            else stage_entered_at
+            stage_entered_at.isoformat() if isinstance(stage_entered_at, date) else stage_entered_at
         ),
         "stageTradingDays": prior_state.get("stage_trading_days"),
         "candidateStage": prior_state.get("candidate_stage"),
@@ -988,6 +993,7 @@ def read_formal_lifecycles(
     topic_ids: list[UUID],
     *,
     include_history: bool = True,
+    as_of: date | None = None,
 ) -> dict[UUID, dict[str, Any] | None]:
     """Read active formal lifecycle rows for many topics in one SQL query."""
 
@@ -1002,6 +1008,22 @@ def read_formal_lifecycles(
         .where(successor.supersedes_decision_id == TopicLifecycleFormalResult.id)
         .exists(),
     )
+    from datetime import datetime
+    from zoneinfo import ZoneInfo
+
+    from topicpilot_api.topic_catalog_cutover_config import active_scope_for_date
+
+    as_of = as_of or datetime.now(ZoneInfo("Asia/Taipei")).date()
+    scope = active_scope_for_date(as_of)
+    if scope is not None:
+        statement = statement.join(
+            TopicSnapshot, TopicSnapshot.id == TopicLifecycleFormalResult.input_snapshot_id
+        ).where(
+            TopicLifecycleFormalResult.evaluation_date >= scope.effective_from,
+            TopicLifecycleFormalResult.evaluation_date <= as_of,
+            TopicSnapshot.metadata_payload["catalogScopeFingerprint"].astext == scope.fingerprint(),
+            TopicSnapshot.superseded_by_snapshot_id.is_(None),
+        )
     if include_history:
         statement = statement.order_by(
             TopicLifecycleFormalResult.topic_id,
