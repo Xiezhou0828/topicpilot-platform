@@ -38,9 +38,12 @@ jobs:
       PACKET_PARTS: ${{ inputs.packet_parts }}
       APPROVED_REVISION: ${{ inputs.revision }}
       CONFIRMATION: ${{ inputs.confirmation }}
-      JOINT_PACKET_DIR: ${{ runner.temp }}/v20-private-packet
-      PRIVATE_ENCODED: ${{ runner.temp }}/v20-private-packet.b64
     steps:
+      - name: Initialize private packet paths
+        run: |
+          set -euo pipefail
+          printf 'JOINT_PACKET_DIR=%s/v20-private-packet\n' "$RUNNER_TEMP" >> "$GITHUB_ENV"
+          printf 'PRIVATE_ENCODED=%s/v20-private-packet.b64\n' "$RUNNER_TEMP" >> "$GITHUB_ENV"
       - uses: actions/checkout@v4
         with:
           ref: ${{ github.sha }}
