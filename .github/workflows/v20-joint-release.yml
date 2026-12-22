@@ -23,12 +23,14 @@ on:
         required: false
 permissions:
   contents: read
+  actions: read
+  deployments: read
 concurrency:
   group: topicpilot-production-db-maintenance
   cancel-in-progress: false
 jobs:
   release:
-    if: github.ref == 'refs/heads/main' && github.ref_protected
+    if: github.ref == 'refs/heads/main' && github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
     environment: production-db-maintenance
     timeout-minutes: 25
@@ -52,6 +54,13 @@ jobs:
         with:
           python-version: '3.12'
       - run: python -m pip install -e services/api
+      - name: Verify protected maintenance environment before accessing packet
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          python -m topicpilot_api.v20_joint_release_workflow --verify-environment
+          printf 'TOPICPILOT_PROTECTED_ENVIRONMENT_VERIFIED=%s\n' "$GITHUB_SHA" >> "$GITHUB_ENV"
       - name: Check revision and packet bounds
         run: |
           set -euo pipefail

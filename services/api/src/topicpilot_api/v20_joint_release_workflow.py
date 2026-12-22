@@ -9,6 +9,7 @@ import re
 import sys
 from datetime import date, datetime
 from pathlib import Path
+from urllib.request import Request, urlopen
 from zoneinfo import ZoneInfo
 
 from sqlalchemy import create_engine, text
@@ -21,6 +22,58 @@ from .topic_catalog_release_plan import _fingerprint
 from .v20_joint_release import _inventory, apply_joint_release, joint_release_seal
 from .v20_public_projection_release import validate_research_draft
 from .v20_score_projection import baseline_digest, read_score_baseline, validate_score_plan
+
+
+def validate_maintenance_environment(environment, branches, main_ref, revision):
+    """Verify the existing environment reviewer gate and exact main branch policy."""
+    policy = environment.get("deployment_branch_policy") or {}
+    reviewers = [
+        row
+        for row in environment.get("protection_rules", [])
+        if row.get("type") == "required_reviewers" and row.get("reviewers")
+    ]
+    policies = branches.get("branch_policies", [])
+    if (
+        environment.get("name") != "production-db-maintenance"
+        or not reviewers
+        or policy.get("custom_branch_policies") is not True
+        or branches.get("total_count") != 1
+        or len(policies) != 1
+        or policies[0].get("name") != "main"
+        or policies[0].get("type") != "branch"
+        or main_ref.get("object", {}).get("sha") != revision
+    ):
+        raise ValueError("MAINTENANCE_ENVIRONMENT_PROTECTION_REQUIRED")
+
+
+def verify_maintenance_environment(env):
+    """Read GitHub's current protection settings without reading any secret values."""
+    if (
+        env.get("GITHUB_ACTIONS") != "true"
+        or env.get("GITHUB_REF") != "refs/heads/main"
+        or env.get("GITHUB_EVENT_NAME") != "workflow_dispatch"
+        or env.get("GITHUB_REPOSITORY") != "Xiezhou0828/topicpilot-platform"
+    ):
+        raise ValueError("PROTECTED_MAIN_DISPATCH_REQUIRED")
+    sha = env["GITHUB_SHA"]
+    if not re.fullmatch(r"[0-9a-f]{40}", sha) or sha != env["APPROVED_REVISION"]:
+        raise ValueError("REVISION_MISMATCH")
+    stem = "https://api.github.com/repos/Xiezhou0828/topicpilot-platform"
+    headers = {
+        "Authorization": f"Bearer {env['GH_TOKEN']}",
+        "Accept": "application/vnd.github+json",
+        "X-GitHub-Api-Version": "2022-11-28",
+    }
+
+    def get(path):
+        with urlopen(Request(stem + path, headers=headers), timeout=15) as response:
+            return json.load(response)
+
+    prefix = "/environments/production-db-maintenance"
+    validate_maintenance_environment(
+        get(prefix), get(prefix + "/deployment-branch-policies"), get("/git/ref/heads/main"), sha
+    )
+    return {"status": "PROTECTED_ENVIRONMENT_VERIFIED", "revision": sha}
 
 
 def approved_inputs(folder: Path, expected_plan_sha: str):
@@ -72,7 +125,7 @@ def run(env):
     if (
         env.get("GITHUB_ACTIONS") != "true"
         or env.get("GITHUB_REF") != "refs/heads/main"
-        or env.get("GITHUB_REF_PROTECTED") != "true"
+        or env.get("TOPICPILOT_PROTECTED_ENVIRONMENT_VERIFIED") != env.get("GITHUB_SHA")
         or env.get("GITHUB_EVENT_NAME") != "workflow_dispatch"
     ):
         raise ValueError("PROTECTED_MAIN_DISPATCH_REQUIRED")
@@ -151,10 +204,8 @@ def run(env):
                 raise ValueError("JOINT_STOCK_PREDICTED_BASELINE_MISMATCH")
             conflicts = conn.execute(
                 text(
-
-                        "SELECT count(*) FROM topicpilot.security_identities WHERE "
-                        "identifier_namespace='ISIN' AND identifier_value=ANY(:isins)"
-
+                    "SELECT count(*) FROM topicpilot.security_identities WHERE "
+                    "identifier_namespace='ISIN' AND identifier_value=ANY(:isins)"
                 ),
                 dict(isins=[r["ISIN"] for r in rows]),
             ).scalar_one()
@@ -193,7 +244,12 @@ def run(env):
 
 def main():
     try:
-        result = run(dict(os.environ))
+        if sys.argv[1:] == ["--verify-environment"]:
+            result = verify_maintenance_environment(dict(os.environ))
+        elif not sys.argv[1:]:
+            result = run(dict(os.environ))
+        else:
+            raise ValueError("UNKNOWN_MODE")
     except Exception as e:
         code = (
             str(e)
