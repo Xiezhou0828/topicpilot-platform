@@ -6,6 +6,7 @@ import hashlib
 import json
 import os
 import re
+import subprocess
 import sys
 from datetime import date, datetime
 from pathlib import Path
@@ -121,6 +122,62 @@ def approved_inputs(folder: Path, expected_plan_sha: str):
     return plan, day, seal, hashes, candidate, rows
 
 
+def verified_database_url(env):
+    """Accept only equivalent Neon URL spellings; force direct, verified TLS."""
+    raw = env.get("DATABASE_URL")
+    host, database, role = (
+        env.get(k) for k in ("EXPECTED_HOST", "EXPECTED_DATABASE", "EXPECTED_ROLE")
+    )
+    if not raw or not all((host, database, role)):
+        raise ValueError("DATABASE_TARGET_NOT_CONFIGURED")
+    # The protected variables name the canonical, direct Neon compute.
+    if not re.fullmatch(r"ep-[a-z0-9-]+\.[a-z0-9.-]+\.neon\.tech", host):
+        raise ValueError("DATABASE_EXPECTED_HOST_INVALID")
+    endpoint, suffix = host.split(".", 1)
+    if endpoint.endswith("-pooler"):
+        raise ValueError("DATABASE_EXPECTED_HOST_INVALID")
+    try:
+        url = make_url(raw)
+    except Exception:
+        raise ValueError("DATABASE_URL_FORMAT_INVALID") from None
+    if url.drivername not in ("postgres", "postgresql", "postgresql+psycopg"):
+        raise ValueError("DATABASE_DRIVER_MISMATCH")
+    if url.host not in (host, f"{endpoint}-pooler.{suffix}"):
+        raise ValueError("DATABASE_HOST_MISMATCH")
+    if url.database != database:
+        raise ValueError("DATABASE_NAME_MISMATCH")
+    if url.username != role or not url.password:
+        raise ValueError("DATABASE_ROLE_OR_CREDENTIAL_MISMATCH")
+    if url.port not in (None, 5432):
+        raise ValueError("DATABASE_PORT_MISMATCH")
+    # Do not let connection-query parameters override the validated target or TLS.
+    if set(url.query) - {"sslmode", "sslrootcert", "channel_binding"}:
+        raise ValueError("DATABASE_QUERY_PARAMETERS_UNEXPECTED")
+    if any(not isinstance(value, str) for value in url.query.values()):
+        raise ValueError("DATABASE_QUERY_PARAMETERS_UNEXPECTED")
+    if url.query.get("sslmode") not in (None, "require", "verify-ca", "verify-full"):
+        raise ValueError("DATABASE_TLS_MODE_UNEXPECTED")
+    if url.query.get("sslrootcert") not in (None, "system"):
+        raise ValueError("DATABASE_TLS_ROOT_UNEXPECTED")
+    if url.query.get("channel_binding") not in (None, "prefer", "require"):
+        raise ValueError("DATABASE_CHANNEL_BINDING_UNEXPECTED")
+    query = {"sslmode": "verify-full", "sslrootcert": "system"}
+    if url.query.get("channel_binding") is not None:
+        query["channel_binding"] = url.query["channel_binding"]
+    # No passwords or endpoints in diagnostics. The role/database/compute must match.
+    print(
+        json.dumps(
+            {
+                "status": "DATABASE_TARGET_VERIFIED_LOCAL",
+                "normalizedDriver": url.drivername != "postgresql+psycopg",
+                "normalizedPooler": url.host != host,
+                "tlsMode": "verify-full",
+            }
+        )
+    )
+    return url.set(drivername="postgresql+psycopg", host=host, query=query)
+
+
 def run(env):
     if (
         env.get("GITHUB_ACTIONS") != "true"
@@ -142,17 +199,8 @@ def run(env):
         raise ValueError("UNKNOWN_MODE")
     if mode == "apply" and env.get("CONFIRMATION") != f"APPLY JOINT V20 {seal} {sha}":
         raise ValueError("EXACT_JOINT_APPROVAL_REQUIRED")
-    url = make_url(env["DATABASE_URL"])
-    host, database, role = (env[k] for k in ("EXPECTED_HOST", "EXPECTED_DATABASE", "EXPECTED_ROLE"))
-    if (
-        not all((host, database, role))
-        or (url.host, url.database, url.username) != (host, database, role)
-        or url.drivername != "postgresql+psycopg"
-        or url.port not in (5432, None)
-    ):
-        raise ValueError("DATABASE_TARGET_MISMATCH")
-    if url.query.get("sslmode") != "verify-full":
-        raise ValueError("TLS_VERIFY_FULL_REQUIRED")
+    url = verified_database_url(env)
+    database, role = env["EXPECTED_DATABASE"], env["EXPECTED_ROLE"]
     engine = create_engine(url, connect_args={"connect_timeout": 10})
 
     def guard(conn):
@@ -242,10 +290,46 @@ def run(env):
         engine.dispose()
 
 
+def run_approved_migration(env):
+    """Use the exact verified connection for the separately approved migration."""
+    if env.get("MODE") != "apply":
+        raise ValueError("APPLY_MODE_REQUIRED")
+    _plan, _day, seal, _hashes, _candidate, _rows = approved_inputs(
+        Path(env["JOINT_PACKET_DIR"]), env["PLAN_SHA256"]
+    )
+    sha = env["GITHUB_SHA"]
+    if env.get("CONFIRMATION") != f"APPLY JOINT V20 {seal} {sha}":
+        raise ValueError("EXACT_JOINT_APPROVAL_REQUIRED")
+    # Repeat the full read-only preflight immediately before schema mutation.
+    run({**env, "MODE": "dry-run"})
+    url = verified_database_url(env).render_as_string(hide_password=False)
+    child_env = {**env, "DATABASE_URL": url, "MIGRATION_DATABASE_URL": url}
+    result = subprocess.run(
+        [
+            sys.executable,
+            "-m",
+            "alembic",
+            "-c",
+            "services/api/alembic.ini",
+            "upgrade",
+            "0053_v20_topic_research",
+        ],
+        env=child_env,
+        capture_output=True,
+        timeout=180,
+        check=False,
+    )
+    if result.returncode:
+        raise ValueError("APPEND_ONLY_MIGRATION_FAILED")
+    return {"status": "APPEND_ONLY_MIGRATION_COMPLETED", "revision": sha}
+
+
 def main():
     try:
         if sys.argv[1:] == ["--verify-environment"]:
             result = verify_maintenance_environment(dict(os.environ))
+        elif sys.argv[1:] == ["--migrate-approved"]:
+            result = run_approved_migration(dict(os.environ))
         elif not sys.argv[1:]:
             result = run(dict(os.environ))
         else:

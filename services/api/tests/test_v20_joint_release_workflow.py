@@ -2,6 +2,7 @@ from copy import deepcopy
 
 import pytest
 
+from topicpilot_api import v20_joint_release_workflow as workflow
 from topicpilot_api.v20_joint_release_workflow import run, validate_maintenance_environment
 
 SHA = "a" * 40
@@ -58,3 +59,122 @@ def test_preflight_cannot_connect_without_verified_environment(marker):
         env["TOPICPILOT_PROTECTED_ENVIRONMENT_VERIFIED"] = marker
     with pytest.raises(ValueError, match="PROTECTED_MAIN_DISPATCH_REQUIRED"):
         run(env)
+
+
+HOST = "ep-example-123.c-3.ap-southeast-1.aws.neon.tech"
+POOLER = HOST.replace("ep-example-123.", "ep-example-123-pooler.")
+
+
+def connection_env(url):
+    return {
+        "DATABASE_URL": url,
+        "EXPECTED_HOST": HOST,
+        "EXPECTED_DATABASE": "testdb",
+        "EXPECTED_ROLE": "test_owner",
+    }
+
+
+@pytest.mark.parametrize(
+    "scheme,host,tls",
+    [
+        ("postgresql", POOLER, "require"),
+        ("postgresql+psycopg", HOST, "verify-full"),
+        ("postgres", HOST, "verify-ca"),
+    ],
+)
+def test_equivalent_neon_format_is_verified_and_tls_strengthened(scheme, host, tls, capsys):
+    raw = (
+        f"{scheme}://test_owner:synthetic_only@{host}/testdb?sslmode={tls}&channel_binding=require"
+    )
+    url = workflow.verified_database_url(connection_env(raw))
+    assert url.drivername == "postgresql+psycopg"
+    assert url.host == HOST
+    assert url.username == "test_owner" and url.database == "testdb"
+    assert url.query == {
+        "sslmode": "verify-full",
+        "sslrootcert": "system",
+        "channel_binding": "require",
+    }
+    assert "synthetic_only" not in capsys.readouterr().out
+
+
+@pytest.mark.parametrize(
+    "url,code",
+    [
+        (
+            "postgresql://test_owner:synthetic_only@ep-unrelated.neon.tech/testdb?sslmode=require",
+            "DATABASE_HOST_MISMATCH",
+        ),
+        (
+            f"postgresql://wrong:synthetic_only@{HOST}/testdb",
+            "DATABASE_ROLE_OR_CREDENTIAL_MISMATCH",
+        ),
+        (f"postgresql://test_owner:synthetic_only@{HOST}/wrong", "DATABASE_NAME_MISMATCH"),
+        (f"postgresql://test_owner:synthetic_only@{HOST}:6432/testdb", "DATABASE_PORT_MISMATCH"),
+        (
+            f"postgresql://test_owner:synthetic_only@{HOST}/testdb?host=other.example",
+            "DATABASE_QUERY_PARAMETERS_UNEXPECTED",
+        ),
+        (
+            f"postgresql://test_owner:synthetic_only@{HOST}/testdb?sslmode=disable",
+            "DATABASE_TLS_MODE_UNEXPECTED",
+        ),
+        (
+            f"postgresql://test_owner:synthetic_only@{HOST}/testdb?sslmode=require&sslrootcert=untrusted.pem",
+            "DATABASE_TLS_ROOT_UNEXPECTED",
+        ),
+        (
+            f"postgresql://test_owner:synthetic_only@{HOST}/testdb?channel_binding=disable",
+            "DATABASE_CHANNEL_BINDING_UNEXPECTED",
+        ),
+        (
+            f"postgresql+psycopg2://test_owner:synthetic_only@{HOST}/testdb",
+            "DATABASE_DRIVER_MISMATCH",
+        ),
+    ],
+)
+def test_wrong_or_unsafe_connection_stops_without_connecting(url, code):
+    with pytest.raises(ValueError, match=code):
+        workflow.verified_database_url(connection_env(url))
+
+
+def test_migration_requires_apply_and_exact_seal(monkeypatch):
+    with pytest.raises(ValueError, match="APPLY_MODE_REQUIRED"):
+        workflow.run_approved_migration({"MODE": "dry-run"})
+    monkeypatch.setattr(
+        workflow, "approved_inputs", lambda *_: (None, None, "seal", None, None, None)
+    )
+    with pytest.raises(ValueError, match="EXACT_JOINT_APPROVAL_REQUIRED"):
+        workflow.run_approved_migration(
+            {"MODE": "apply", "JOINT_PACKET_DIR": ".", "PLAN_SHA256": "sha", "GITHUB_SHA": SHA}
+        )
+
+
+def test_migration_uses_verified_direct_url_after_readonly_preflight(monkeypatch):
+    from types import SimpleNamespace
+
+    calls = []
+    monkeypatch.setattr(
+        workflow, "approved_inputs", lambda *_: (None, None, "seal", None, None, None)
+    )
+    monkeypatch.setattr(workflow, "run", lambda e: calls.append(("preflight", e["MODE"])))
+
+    def simulate(command, **kwargs):
+        calls.append(("migrate", kwargs["env"]["MIGRATION_DATABASE_URL"]))
+        assert kwargs["capture_output"] is True
+        assert "0053_v20_topic_research" in command
+        return SimpleNamespace(returncode=0)
+
+    monkeypatch.setattr(workflow.subprocess, "run", simulate)
+    env = connection_env(f"postgresql://test_owner:synthetic_only@{POOLER}/testdb?sslmode=require")
+    env.update(
+        MODE="apply",
+        JOINT_PACKET_DIR=".",
+        PLAN_SHA256="sha",
+        GITHUB_SHA=SHA,
+        CONFIRMATION=f"APPLY JOINT V20 seal {SHA}",
+    )
+    assert workflow.run_approved_migration(env)["status"] == "APPEND_ONLY_MIGRATION_COMPLETED"
+    assert calls[0] == ("preflight", "dry-run")
+    assert f"@{HOST}/" in calls[1][1]
+    assert "sslmode=verify-full" in calls[1][1]
