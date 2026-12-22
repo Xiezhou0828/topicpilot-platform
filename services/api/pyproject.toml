@@ -9,6 +9,7 @@ description = "TopicPilot enterprise API, research publications, and guarded ope
 requires-python = ">=3.12,<3.13"
 dependencies = [
   "alembic>=1.14,<2",
+  "certifi>=2024.8.30",
   "fastapi>=0.115,<1",
   "jsonschema>=4.23,<5",
   "psycopg[binary]>=3.2,<4",
