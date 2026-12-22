@@ -3562,6 +3562,34 @@ class PostCloseUpdater:
                 "error": type(exc).__name__,
             }
 
+    def _optional_home_source_run(
+        self, trading_date: date, source_run_id: str | None
+    ) -> UUID | None:
+        """Bind optional work to the completed, same-day full run that published Home."""
+        try:
+            run_id = UUID(str(source_run_id))
+        except (ValueError, TypeError):
+            return None
+        run = self.session.get(LiveCollectorRun, run_id)
+        if (
+            run is None
+            or run.run_type != "POST_CLOSE"
+            or run.completed_at is None
+            or run.status not in {"SUCCESS", "PARTIAL", "FAILED"}
+        ):
+            return None
+        key = self._execution_key(trading_date, execution_mode="SCHEDULED")
+        legacy = (
+            f"post-close:{self.config.reference_data_version}:"
+            f"{self.config.calendar_code}:{trading_date.isoformat()}"
+        )
+        metadata = run.metadata_payload or {}
+        if metadata.get("executionKey") not in {key, legacy} and metadata.get(
+            "forwardRunKey"
+        ) not in {key, legacy}:
+            return None
+        return run_id
+
     def resume_optional_home_market(self, trading_date: date) -> bool:
         """Enrich only a published, completed current session; never replay price work."""
         now = self._now()
@@ -3572,10 +3600,6 @@ class PostCloseUpdater:
             return True
 
         try:
-            run = self._idempotent_result(trading_date)
-            if run is None:
-                return False
-            run_id = UUID(run.run_id)
             preview = enrich_home_market_publication(
                 self.session, trading_date=trading_date, now=now, apply=False
             )
@@ -3585,6 +3609,12 @@ class PostCloseUpdater:
                 return False
             if preview["status"] == "NO_CHANGE" and preview["indexReady"] and preview["flowsReady"]:
                 return True
+            # Unlike price idempotency, optional market facts depend on a valid
+            # published Home, not on the entire formal run receiving SUCCESS.
+            run_id = self._optional_home_source_run(trading_date, preview.get("sourceRunId"))
+            self.session.rollback()
+            if run_id is None:
+                return False
 
             index_fact = None
             if not preview["indexReady"]:
@@ -4035,20 +4065,18 @@ class PostCloseUpdater:
             rows = (
                 self.session.execute(
                     text(
-
-                            "\n                    SELECT r.topic_id, "
-                            "r.input_snapshot_id, r.publication_status, "
-                            "r.evaluation_status, r.quality_flags\n                    "
-                            "FROM topicpilot.topic_score_formal_results r\n               "
-                            "     WHERE r.evaluation_date = :snapshot_date\n              "
-                            "        AND r.publication_mode = 'FORMAL'\n                  "
-                            "    AND r.contract_version = 'topic-strength-lifecycle.form"
-                            "al.v1'\n                      AND NOT EXISTS (\n              "
-                            "            SELECT 1 FROM topicpilot.topic_score_formal_res"
-                            "ults successor\n                          WHERE "
-                            "successor.supersedes_decision_id = r.id\n                    "
-                            "  )\n                    "
-
+                        "\n                    SELECT r.topic_id, "
+                        "r.input_snapshot_id, r.publication_status, "
+                        "r.evaluation_status, r.quality_flags\n                    "
+                        "FROM topicpilot.topic_score_formal_results r\n               "
+                        "     WHERE r.evaluation_date = :snapshot_date\n              "
+                        "        AND r.publication_mode = 'FORMAL'\n                  "
+                        "    AND r.contract_version = 'topic-strength-lifecycle.form"
+                        "al.v1'\n                      AND NOT EXISTS (\n              "
+                        "            SELECT 1 FROM topicpilot.topic_score_formal_res"
+                        "ults successor\n                          WHERE "
+                        "successor.supersedes_decision_id = r.id\n                    "
+                        "  )\n                    "
                     ),
                     {"snapshot_date": snapshot_date},
                 )
@@ -4155,19 +4183,17 @@ class PostCloseUpdater:
             rows = (
                 self.session.execute(
                     text(
-
-                            "\n                    SELECT r.topic_id, "
-                            "r.input_snapshot_id, r.publication_status, "
-                            "r.unavailable_reason, r.transition_reason\n                  "
-                            "  FROM topicpilot.topic_lifecycle_formal_results r\n         "
-                            "           WHERE r.evaluation_date = :snapshot_date\n        "
-                            "              AND r.evaluation_mode = 'FORMAL'\n             "
-                            "         AND NOT EXISTS (\n                          SELECT "
-                            "1 FROM topicpilot.topic_lifecycle_formal_results successor\n "
-                            "                         WHERE "
-                            "successor.supersedes_decision_id = r.id\n                    "
-                            "  )\n                    "
-
+                        "\n                    SELECT r.topic_id, "
+                        "r.input_snapshot_id, r.publication_status, "
+                        "r.unavailable_reason, r.transition_reason\n                  "
+                        "  FROM topicpilot.topic_lifecycle_formal_results r\n         "
+                        "           WHERE r.evaluation_date = :snapshot_date\n        "
+                        "              AND r.evaluation_mode = 'FORMAL'\n             "
+                        "         AND NOT EXISTS (\n                          SELECT "
+                        "1 FROM topicpilot.topic_lifecycle_formal_results successor\n "
+                        "                         WHERE "
+                        "successor.supersedes_decision_id = r.id\n                    "
+                        "  )\n                    "
                     ),
                     {"snapshot_date": snapshot_date},
                 )
