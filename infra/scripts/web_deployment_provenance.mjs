@@ -113,14 +113,21 @@ export function verifyCanonicalSource(root, canonical, runGit = gitText) {
   fail(runGit(root, ["status", "--porcelain"]) === "", "DIRTY_CANONICAL_SOURCE");
 }
 
+// The public Site runs the Vinext/Cloudflare Worker artifact, not Next.js's
+// .next output. Both platforms must build dist without mutating tracked files.
+export function siteBuildCommands(platform = process.platform, executable = process.execPath) {
+  const prefix = platform === "win32"
+    ? [executable, path.join(path.dirname(executable), "node_modules/npm/bin/npm-cli.js")]
+    : ["npm"];
+  return [
+    [...prefix, "ci", "--prefix", "apps/web"],
+    [...prefix, "run", "build:site", "--prefix", "apps/web"],
+  ];
+}
+
 function npmBuild(root) {
-  if (process.platform === "win32") {
-    const cli = path.join(path.dirname(process.execPath), "node_modules/npm/bin/npm-cli.js");
-    execFileSync(process.execPath, [cli, "ci", "--prefix", "apps/web"], { cwd: root, stdio: "inherit" });
-    execFileSync(process.execPath, [cli, "run", "build", "--prefix", "apps/web"], { cwd: root, stdio: "inherit" });
-  } else {
-    execFileSync("npm", ["ci", "--prefix", "apps/web"], { cwd: root, stdio: "inherit" });
-    execFileSync("npm", ["run", "build", "--prefix", "apps/web"], { cwd: root, stdio: "inherit" });
+  for (const [command, ...args] of siteBuildCommands()) {
+    execFileSync(command, args, { cwd: root, stdio: "inherit" });
   }
 }
 
