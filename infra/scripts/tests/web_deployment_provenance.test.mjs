@@ -6,7 +6,7 @@ import path from "node:path";
 import test from "node:test";
 import {
   AUTHORITY, CI_REPOSITORY, CI_WORKFLOW, artifactFiles, readCiArchive,
-  readRuntime, validateCiEvidence, validateRecord, verifyArtifact, verifyCanonicalSource, verifyRuntimeInputs,
+  readRuntime, siteBuildCommands, validateCiEvidence, validateRecord, verifyArtifact, verifyCanonicalSource, verifyRuntimeInputs,
 } from "../web_deployment_provenance.mjs";
 
 const canonical = "a".repeat(40);
@@ -43,6 +43,18 @@ function fixtures() {
     workflow_run: { id: 123, head_sha: canonical, head_branch: "main" } };
   return { receipt, run, artifact, archive };
 }
+test("canonical receipt builds the actual Sites Worker on Linux and Windows", () => {
+  assert.deepEqual(siteBuildCommands("linux"), [
+    ["npm", "ci", "--prefix", "apps/web"],
+    ["npm", "run", "build:site", "--prefix", "apps/web"],
+  ]);
+  const executable = path.join(os.tmpdir(), "node.exe");
+  const cli = path.join(path.dirname(executable), "node_modules/npm/bin/npm-cli.js");
+  assert.deepEqual(siteBuildCommands("win32", executable), [
+    [executable, cli, "ci", "--prefix", "apps/web"],
+    [executable, cli, "run", "build:site", "--prefix", "apps/web"],
+  ]);
+});
 test("Vinext modulepreload runtime bytes retain strict canonical binding", async () => {
   const evidence = await readRuntime(record, "https://preview.test", { fetchImpl: fetchRuntime() });
   assert.equal(evidence.deployedRuntimeSha, canonical);
