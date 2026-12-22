@@ -33,7 +33,9 @@ jobs:
     if: github.ref == 'refs/heads/main' && github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
     environment: production-db-maintenance
-    timeout-minutes: 25
+    # The sealed transaction performs remote readback of every approved row.
+    # Keep the database lock/statement limits; budget for cross-region round trips.
+    timeout-minutes: 180
     env:
       PLAN_SHA256: ${{ inputs.plan_sha256 }}
       PACKET_SHA256: ${{ inputs.packet_sha256 }}
