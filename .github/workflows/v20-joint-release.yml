@@ -225,8 +225,12 @@ jobs:
       - name: Apply additive research schema after explicit approval
         if: inputs.mode == 'apply'
         env:
-          MIGRATION_DATABASE_URL: ${{ secrets.TOPICPILOT_PRODUCTION_DATABASE_URL }}
-        run: alembic -c services/api/alembic.ini upgrade 0053_v20_topic_research
+          MODE: apply
+          DATABASE_URL: ${{ secrets.TOPICPILOT_PRODUCTION_DATABASE_URL }}
+          EXPECTED_HOST: ${{ vars.TOPICPILOT_V20_MAINTENANCE_HOST }}
+          EXPECTED_DATABASE: ${{ vars.TOPICPILOT_V20_MAINTENANCE_DATABASE }}
+          EXPECTED_ROLE: ${{ vars.TOPICPILOT_V20_MAINTENANCE_ROLE }}
+        run: python -m topicpilot_api.v20_joint_release_workflow --migrate-approved
       - name: Apply one sealed joint transaction
         if: inputs.mode == 'apply'
         env:
