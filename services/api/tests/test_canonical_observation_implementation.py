@@ -14,9 +14,10 @@ def test_canonical_revision_is_linear_after_0018():
     assert 'down_revision = "0018_phase3_4_006_observation_timeline"' in source
     config = Config(str(ROOT / "alembic.ini"))
     script = ScriptDirectory.from_config(config)
-    assert [head.revision for head in script.get_revisions("heads")] == [
+    assert script.get_revision("0053_v20_topic_research").down_revision == (
         "0052_company_research_publications"
-    ]
+    )
+    assert [head.revision for head in script.get_revisions("heads")] == ["0053_v20_topic_research"]
 
 
 def test_migration_contains_only_approved_families_and_no_current_unique_constraint():
