@@ -241,6 +241,7 @@ def enrich_home_market_publication(
         return {**result, "status": "BLOCKED", "code": "HOME_LATE_DATA_CANONICAL_DATE_MISMATCH"}
     result["publicationId"] = str(current.id)
     result["sourceDatasetId"] = current.source_dataset_id
+    result["sourceRunId"] = current.source_run_id
     stored_flows = (current.payload.get("marketOverview") or {}).get("institutionFlows")
     # The caller may already have written source facts in this transaction.
     # Propagate SQL errors to the transaction owner without dropping the lock.

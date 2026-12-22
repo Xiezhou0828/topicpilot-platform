@@ -157,7 +157,7 @@ class LiveScheduler:
                                 optional_market_date = local_date
                                 optional_market_attempted = False
                                 optional_market_pending = (
-                                    run_status == "SUCCESS"
+                                    run_status in {"SUCCESS", "FAILED_CLOSED", "DEADLINE_EXCEEDED"}
                                     and getattr(result, "target_date", local_date) == local_date
                                 )
                             else:

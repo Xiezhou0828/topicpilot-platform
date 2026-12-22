@@ -206,7 +206,8 @@ def test_retry_cannot_replace_confirmed_exchange_leg_with_unavailable(db_session
     assert _updater(db_session)._institutional_flow_readback(TARGET)["status"] == "PASS"
 
 
-def test_completed_post_close_resumes_only_two_optional_cards(monkeypatch):
+@pytest.mark.parametrize("run_status", ["SUCCESS", "PARTIAL", "FAILED"])
+def test_completed_post_close_resumes_only_two_optional_cards(monkeypatch, run_status):
     from topicpilot_api.live import post_close
 
     session = _ReadbackSession([])
@@ -214,11 +215,23 @@ def test_completed_post_close_resumes_only_two_optional_cards(monkeypatch):
     session.commit = lambda: commits.append(True)
     updater = _updater(session)
     updater.config = SimpleNamespace(
-        timezone_name="Asia/Taipei", late_data_hard_deadline="20:10"
+        timezone_name="Asia/Taipei",
+        late_data_hard_deadline="20:10",
+        reference_data_version="test",
+        calendar_code="TW_MARKET",
     )
     updater._now = lambda: AS_OF
     original_run = uuid4()
-    updater._idempotent_result = lambda date: SimpleNamespace(run_id=str(original_run))
+    source_run = SimpleNamespace(
+        run_type="POST_CLOSE",
+        status=run_status,
+        completed_at=AS_OF,
+        metadata_payload={
+            "executionKey": updater._execution_key(TARGET, execution_mode="SCHEDULED")
+        },
+    )
+    session.get = lambda _model, identity: source_run if identity == original_run else None
+    updater._idempotent_result = lambda _: pytest.fail("price SUCCESS gate must not be used")
     attempted = []
     updater._late_data_enrichment = lambda **values: attempted.append(values)
     checkpoints = []
@@ -230,7 +243,12 @@ def test_completed_post_close_resumes_only_two_optional_cards(monkeypatch):
         assert now == AS_OF
         if not apply:
             assert index_fact is None
-            return {"status": "NO_CHANGE", "indexReady": False, "flowsReady": False}
+            return {
+                "status": "NO_CHANGE",
+                "indexReady": False,
+                "flowsReady": False,
+                "sourceRunId": str(original_run),
+            }
         assert index_fact is revision
         assert len(attempted) == 1
         return {"status": "UPDATED", "indexReady": True, "flowsReady": True}
@@ -278,3 +296,26 @@ def test_late_data_checkpoint_cannot_hide_missing_current_canonical_facts(monkey
     assert result["status"] == "WAITING"
     assert result["readback"]["status"] == "FAIL"
     assert requested[0]["target_date"] == TARGET
+
+
+@pytest.mark.parametrize(
+    "invalid", ["wrong-date", "running", "targeted", "missing", "no-completion"]
+)
+def test_optional_home_source_run_rejects_unrelated_or_unfinished_runs(invalid):
+    session = _ReadbackSession([])
+    updater = _updater(session)
+    updater.config = SimpleNamespace(reference_data_version="test", calendar_code="TW_MARKET")
+    original_run = uuid4()
+    key = updater._execution_key(TARGET, execution_mode="SCHEDULED")
+    if invalid == "wrong-date":
+        key = key.replace(str(TARGET), "2026-10-01")
+    if invalid == "targeted":
+        key = key.replace(":FULL", ":TARGETED:x")
+    run = SimpleNamespace(
+        run_type="POST_CLOSE",
+        status="RUNNING" if invalid == "running" else "PARTIAL",
+        completed_at=None if invalid == "no-completion" else AS_OF,
+        metadata_payload={"executionKey": key},
+    )
+    session.get = lambda *_: None if invalid == "missing" else run
+    assert updater._optional_home_source_run(TARGET, str(original_run)) is None

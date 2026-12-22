@@ -5,6 +5,8 @@ from decimal import Decimal
 from uuid import uuid4
 from zoneinfo import ZoneInfo
 
+import pytest
+
 from topicpilot_api.live.collector import LiveCollector
 from topicpilot_api.live.config import LiveRuntimeConfig
 from topicpilot_api.live.contracts import (
@@ -156,12 +158,8 @@ def test_scheduler_uses_inclusive_1345_asia_taipei_boundary():
     scheduler = LiveScheduler(object(), config)
     taipei = ZoneInfo("Asia/Taipei")
 
-    assert scheduler.decide(
-        datetime(2026, 8, 10, 13, 44, 59, tzinfo=taipei)
-    ) == "WAIT"
-    assert scheduler.decide(
-        datetime(2026, 8, 10, 13, 45, tzinfo=taipei)
-    ) == "POST_CLOSE"
+    assert scheduler.decide(datetime(2026, 8, 10, 13, 44, 59, tzinfo=taipei)) == "WAIT"
+    assert scheduler.decide(datetime(2026, 8, 10, 13, 45, tzinfo=taipei)) == "POST_CLOSE"
 
 
 def test_scheduler_allows_after_midnight_daily_schedule():
@@ -276,7 +274,7 @@ def test_scheduler_starts_worker_at_open_and_stops_before_post_close():
             8,
             10,
             1 if timeline.cycles == 0 else 5,
-                0 if timeline.cycles == 0 else 45,
+            0 if timeline.cycles == 0 else 45,
             tzinfo=UTC,
         ),
     )
@@ -351,7 +349,8 @@ def test_scheduler_stops_same_day_retry_after_terminal_receipt_failure():
     assert calls == ["POST_CLOSE"]
 
 
-def test_scheduler_keeps_optional_market_lane_after_price_success():
+@pytest.mark.parametrize("terminal_status", ["SUCCESS", "FAILED_CLOSED", "DEADLINE_EXCEEDED"])
+def test_scheduler_keeps_optional_market_lane_after_price_success(terminal_status):
     times = [(16, 31), (17, 30), (18, 33), (18, 38), (18, 43), (20, 11)]
     calls = []
 
@@ -365,7 +364,7 @@ def test_scheduler_keeps_optional_market_lane_after_price_success():
             self.index += 1
 
     class Receipt:
-        status = "SUCCESS"
+        status = terminal_status
         target_date = date(2026, 8, 10)
 
     class Collector:
