@@ -13,8 +13,10 @@ from pathlib import Path
 from urllib.request import Request, urlopen
 from zoneinfo import ZoneInfo
 
+import certifi
 from sqlalchemy import create_engine, text
 from sqlalchemy.engine import make_url
+from sqlalchemy.exc import OperationalError
 
 from .reference_data.bootstrap import canonical_instrument_id
 from .stock_master_batch_preflight import _read_verified_master
@@ -161,7 +163,7 @@ def verified_database_url(env):
         raise ValueError("DATABASE_TLS_ROOT_UNEXPECTED")
     if url.query.get("channel_binding") not in (None, "prefer", "require"):
         raise ValueError("DATABASE_CHANNEL_BINDING_UNEXPECTED")
-    query = {"sslmode": "verify-full", "sslrootcert": "system"}
+    query = {"sslmode": "verify-full", "sslrootcert": certifi.where()}
     if url.query.get("channel_binding") is not None:
         query["channel_binding"] = url.query["channel_binding"]
     # No passwords or endpoints in diagnostics. The role/database/compute must match.
@@ -172,6 +174,7 @@ def verified_database_url(env):
                 "normalizedDriver": url.drivername != "postgresql+psycopg",
                 "normalizedPooler": url.host != host,
                 "tlsMode": "verify-full",
+                "trustRoot": "certifi",
             }
         )
     )
@@ -324,6 +327,40 @@ def run_approved_migration(env):
     return {"status": "APPEND_ONLY_MIGRATION_COMPLETED", "revision": sha}
 
 
+def operational_error_code(error):
+    """Return only fixed diagnostic categories, never the raw driver error or URL."""
+    original = getattr(error, "orig", error)
+    sqlstate = getattr(original, "sqlstate", None)
+    message = str(original).lower()
+    if sqlstate in ("28P01", "28000") or "password authentication failed" in message:
+        return "DATABASE_AUTHENTICATION_FAILED"
+    if "channel binding" in message:
+        return "DATABASE_CHANNEL_BINDING_FAILED"
+    if any(
+        marker in message
+        for marker in (
+            "certificate verify failed",
+            "root certificate file",
+            "does not match host name",
+            "ssl error",
+            "tls error",
+        )
+    ):
+        return "DATABASE_TLS_VERIFICATION_FAILED"
+    if any(
+        marker in message
+        for marker in (
+            "timeout",
+            "connection refused",
+            "could not translate host name",
+            "network is unreachable",
+            "connection reset",
+        )
+    ):
+        return "DATABASE_NETWORK_FAILED"
+    return "DATABASE_OPERATIONAL_ERROR"
+
+
 def main():
     try:
         if sys.argv[1:] == ["--verify-environment"]:
@@ -334,6 +371,11 @@ def main():
             result = run(dict(os.environ))
         else:
             raise ValueError("UNKNOWN_MODE")
+    except OperationalError as e:
+        print(
+            json.dumps({"status": "BLOCKED", "reason": operational_error_code(e)}), file=sys.stderr
+        )
+        return 1
     except Exception as e:
         code = (
             str(e)

@@ -1,5 +1,6 @@
 from copy import deepcopy
 
+import certifi
 import pytest
 
 from topicpilot_api import v20_joint_release_workflow as workflow
@@ -92,7 +93,7 @@ def test_equivalent_neon_format_is_verified_and_tls_strengthened(scheme, host, t
     assert url.username == "test_owner" and url.database == "testdb"
     assert url.query == {
         "sslmode": "verify-full",
-        "sslrootcert": "system",
+        "sslrootcert": certifi.where(),
         "channel_binding": "require",
     }
     assert "synthetic_only" not in capsys.readouterr().out
@@ -178,3 +179,30 @@ def test_migration_uses_verified_direct_url_after_readonly_preflight(monkeypatch
     assert calls[0] == ("preflight", "dry-run")
     assert f"@{HOST}/" in calls[1][1]
     assert "sslmode=verify-full" in calls[1][1]
+
+
+@pytest.mark.parametrize(
+    "message,sqlstate,expected",
+    [
+        (
+            "SSL error: certificate verify failed secret=PRIVATE",
+            None,
+            "DATABASE_TLS_VERIFICATION_FAILED",
+        ),
+        ("root certificate file missing", None, "DATABASE_TLS_VERIFICATION_FAILED"),
+        ("password authentication failed secret=PRIVATE", None, "DATABASE_AUTHENTICATION_FAILED"),
+        ("hidden driver text", "28P01", "DATABASE_AUTHENTICATION_FAILED"),
+        ("channel binding required but unavailable", None, "DATABASE_CHANNEL_BINDING_FAILED"),
+        ("connection timeout expired", None, "DATABASE_NETWORK_FAILED"),
+        ("secret=PRIVATE", None, "DATABASE_OPERATIONAL_ERROR"),
+    ],
+)
+def test_safe_operational_error_categories(message, sqlstate, expected):
+    from types import SimpleNamespace
+
+    class DriverError(Exception):
+        pass
+
+    original = DriverError(message)
+    original.sqlstate = sqlstate
+    assert workflow.operational_error_code(SimpleNamespace(orig=original)) == expected
