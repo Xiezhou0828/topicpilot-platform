@@ -46,6 +46,15 @@ export function lifecycleStageForOverview(stage: string | null | undefined): Ove
   }
 }
 
+// BASE is a formally evaluated pre-stage state, not a sixth lifecycle stage.
+export const OVERVIEW_BASE_LABEL = "築底（尚未形成）" as const;
+export type OverviewLifecycleDisplay = OverviewLifecycleStage | typeof OVERVIEW_BASE_LABEL;
+
+export function lifecycleDisplayForOverview(lifecycle: Pick<TopicLifecycle, "currentStage" | "dataStatus"> | null | undefined): OverviewLifecycleDisplay | null {
+  if (!lifecycle || (lifecycle.dataStatus !== "AVAILABLE" && lifecycle.dataStatus !== "FORMAL_AVAILABLE")) return null;
+  return lifecycle.currentStage === "BASE" ? OVERVIEW_BASE_LABEL : lifecycleStageForOverview(lifecycle.currentStage);
+}
+
 export function lifecycleStageForDetail(stage: string | null | undefined): DetailLifecycleStage | null {
   if (stage === "BASE") return "尚未形成";
   return lifecycleStageForOverview(stage);
