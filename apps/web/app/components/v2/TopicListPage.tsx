@@ -6,13 +6,13 @@ import { useEffect, useMemo, useState } from "react";
 import { useTopicFavoritesState } from "../FavoriteButton";
 import { fetchTopics, type TopicResource, type TopicSummary } from "../../lib/topic-api";
 import { getTopicKnowledge, knowledgeSearchText } from "../../lib/topic-knowledge";
-import { GRADE_LABELS, GRADE_ORDER, lifecycleStageForOverview, type OverviewLifecycleStage, type StrengthView, type TopicGrade, validGrade } from "../../lib/topic-presentation";
+import { GRADE_LABELS, GRADE_ORDER, OVERVIEW_BASE_LABEL, lifecycleDisplayForOverview, lifecycleStageForOverview, type OverviewLifecycleDisplay, type OverviewLifecycleStage, type StrengthView, type TopicGrade, validGrade } from "../../lib/topic-presentation";
 import TodayMarketLoadingStage from "./TodayMarketLoadingStage";
 import { AppShell, Card, DataState, EmptyState, PageContainer } from "./V2Foundation";
 import "./topic-list-layout-a.css";
 
 type GradeFilter = "全部" | TopicGrade;
-type LifecycleFilter = "全部" | OverviewLifecycleStage;
+type LifecycleFilter = "全部" | OverviewLifecycleDisplay;
 type SortMode = "strength" | "name";
 type DrawerKind = "map" | "lifecycle" | "guide" | null;
 type MapTopic = TopicSummary;
@@ -44,8 +44,8 @@ function gradeForTopic(topic: TopicSummary, view: StrengthView): TopicGrade | nu
     : topic.formalStrength?.relative.grade);
 }
 
-function lifecycleForTopic(topic: TopicSummary): OverviewLifecycleStage | null {
-  return lifecycleStageForOverview(topic.lifecycle?.currentStage);
+function lifecycleForTopic(topic: TopicSummary): OverviewLifecycleDisplay | null {
+  return lifecycleDisplayForOverview(topic.lifecycle);
 }
 
 function candidateForTopic(topic: TopicSummary): OverviewLifecycleStage | null {
@@ -135,6 +135,8 @@ function TopicMap({
 }
 
 function LifecycleBoard({ topics, onOpenDrawer }: { topics: TopicSummary[]; onOpenDrawer: (stage: OverviewLifecycleStage) => void }) {
+  const baseCount = topics.filter((topic) => lifecycleForTopic(topic) === OVERVIEW_BASE_LABEL).length;
+  const unavailableCount = topics.filter((topic) => lifecycleForTopic(topic) === null).length;
   return <section className="tp-topic-v1-section tp-topic-v1-lifecycle-section" aria-labelledby="topic-v1-lifecycle-title">
     <div className="tp-topic-v1-section-heading"><h2 id="topic-v1-lifecycle-title">題材生命週期</h2></div>
     <div className="tp-topic-v1-lifecycle-board">
@@ -151,6 +153,8 @@ function LifecycleBoard({ topics, onOpenDrawer }: { topics: TopicSummary[]; onOp
         </section>;
       })}
     </div>
+    {baseCount > 0 && <p className="tp-topic-v1-unavailable-note">{baseCount} 個題材已正式判定為{OVERVIEW_BASE_LABEL}，尚未進入上述五階段。</p>}
+    {unavailableCount > 0 && <p className="tp-topic-v1-unavailable-note">{unavailableCount} 個題材的生命週期判斷尚未提供。</p>}
   </section>;
 }
 
@@ -299,6 +303,7 @@ export default function TopicListPage() {
         <div className="tp-topic-chips" role="group" aria-label="生命週期篩選">
           <span>週期</span>
           <button type="button" aria-pressed={lifecycleFilter === "全部"} onClick={() => { setLifecycleFilter("全部"); setPage(1); }}>全部</button>
+          <button type="button" aria-pressed={lifecycleFilter === OVERVIEW_BASE_LABEL} onClick={() => { setLifecycleFilter(OVERVIEW_BASE_LABEL); setPage(1); }}>{OVERVIEW_BASE_LABEL}</button>
           {LIFECYCLE_STAGES.map(({ stage }) => <button type="button" key={stage} aria-pressed={lifecycleFilter === stage} onClick={() => { setLifecycleFilter(stage); setPage(1); }}>{stage}</button>)}
         </div>
         <p className="tp-topic-v1-result-summary" role="status">{filteredTopics.length} 個題材</p>
